@@ -16,6 +16,13 @@
   `AWM_RESTORE_DIGEST=0` turns it off. On the RosterKeep recovery it raised the briefing score
   from 7.3 to 10.3 of 11 and brought back all four rules in force in every run, where recall
   alone found 1.3 of 4: broad queries rank older memories first.
+  Without `project`, the list takes the project from the working folder when the store ties
+  that folder clearly to one project: the memories that mention the folder's name, or carry it
+  as a tag, vote with their project tags, and the winner needs 5 votes and half of them (on a
+  real store: `rowing-crm` -> RosterKeep, `AgentWorkingMemory` -> AWM, a parent folder
+  holding many projects -> none). When no project is known it shows the three most recently
+  active projects, at most 4 rules and 3 status lines each, so one busy project cannot crowd
+  out another's rules.
 - **Retract fixes** (a real incident: retracting a note that had superseded a memory with 160
   edges left that memory superseded and lowered confidence on 87 memories):
   - retracting a memory now makes the memory it superseded current again, unless something

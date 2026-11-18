@@ -5,7 +5,7 @@
  * decisions and rules first, the previous session's notes, and nothing that is stale.
  */
 import { describe, it, expect } from 'vitest';
-import { recentDigest, formatDigest, isRuleLike } from '../../src/core/recent-digest.js';
+import { recentDigest, formatDigest, isRuleLike, inferProject } from '../../src/core/recent-digest.js';
 import type { Engram } from '../../src/types/engram.js';
 
 let n = 0;
@@ -71,7 +71,7 @@ describe('recentDigest', () => {
 
   it('caps each group and shortens long titles', () => {
     const many = Array.from({ length: 30 }, (_, i) => mk(`decision ${i} ${'x'.repeat(200)}`, 10));
-    const d = recentDigest(many, { now });
+    const d = recentDigest(many, { now, project: 'RosterKeep' });
     expect(d.rules).toHaveLength(8);
     expect(d.rules[0].concept.length).toBeLessThanOrEqual(160);
   });
@@ -86,5 +86,37 @@ describe('isRuleLike', () => {
     expect(isRuleLike({ concept: 'anything', tags: ['intent=decision'] })).toBe(true);
     expect(isRuleLike({ concept: 'Never deploy during the freeze', tags: [] })).toBe(true);
     expect(isRuleLike({ concept: 'Deployment a98aa04d live', tags: ['intent=finding'] })).toBe(false);
+  });
+});
+
+describe('without a project', () => {
+  it('shows the three most recently active projects, a few lines each, so one busy project cannot crowd out the rest', () => {
+    const busy = Array.from({ length: 12 }, (_, i) => mk(`AWM decision ${i}`, 12, { tags: ['proj=AWM'] }));
+    const rk = [mk('RosterKeep release FREEZE', 11), mk('Reply-to decision', 10, { tags: ['proj=RosterKeep', 'intent=decision'] })];
+    const old = [mk('PostRoom decision', 9, { tags: ['proj=PostRoom'] }), mk('NovelForge decision', 8, { tags: ['proj=NovelForge'] })];
+    const d = recentDigest([...busy, ...rk, ...old], { now });
+    const projects = d.rules.map(l => l.project);
+    expect(projects.filter(p => p === 'AWM')).toHaveLength(4);
+    expect(d.rules.map(l => l.concept)).toEqual(expect.arrayContaining(['RosterKeep release FREEZE', 'Reply-to decision', 'PostRoom decision']));
+    expect(projects).not.toContain('NovelForge');      // a fourth project is left out
+    expect(formatDigest(d)).toContain('No project given');
+  });
+});
+
+describe('inferProject', () => {
+  const tagged = (p: string, text: string) => mk(text, 10, { tags: [`proj=${p}`] });
+  it('counts a project tag equal to the folder name as a vote', () => {
+    expect(inferProject(Array.from({ length: 5 }, () => tagged('PostRoom', 'x')), String.raw`C:\Users\r\Personal-Projects\postroom`)).toBe('PostRoom');
+  });
+  it('lets the memories that mention the folder vote, and needs a clear majority', () => {
+    const rk = Array.from({ length: 12 }, (_, i) => tagged('RosterKeep', `rowing-crm/apps/api change ${i}`));
+    const other = Array.from({ length: 3 }, (_, i) => tagged('rowing-crm', `stray tag ${i}`));   // a stray tag named after the folder
+    expect(inferProject([...rk, ...other], '/home/r/rowing-crm/')).toBe('RosterKeep');
+    const split = ['RosterKeep', 'AWM', 'MWA'].flatMap(p => Array.from({ length: 10 }, (_, i) => tagged(p, `rowing-crm mention ${i}`)));
+    expect(inferProject(split, '/home/r/rowing-crm')).toBeUndefined();   // 10 votes each: no majority
+  });
+  it('infers nothing from too few mentions or no folder', () => {
+    expect(inferProject([tagged('RosterKeep', 'rowing-crm once')], '/r/rowing-crm')).toBeUndefined();
+    expect(inferProject([tagged('RosterKeep', 'x')], undefined)).toBeUndefined();
   });
 });

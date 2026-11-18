@@ -108,7 +108,7 @@ import { formatRecallResultLine } from './core/format-recall.js';
 import { newestConflicting } from './core/conflicts.js';
 import { missingValueNote } from './core/asked-value.js';
 import { packRecallByBudget, formatTokenFooter, estimateTokens } from './core/token-budget.js';
-import { recentDigest, formatDigest } from './core/recent-digest.js';
+import { recentDigest, formatDigest, inferProject } from './core/recent-digest.js';
 
 // --- Incognito Mode ---
 // When AWM_INCOGNITO=1, register zero tools. Claude won't see memory tools at all.
@@ -1049,7 +1049,12 @@ Use this at the start of every session or after compaction to pick up where you 
     try {
       const all = await store.getEngramsByAgent(AGENT_ID);
       const activeCount = all.length;
-      if (process.env.AWM_RESTORE_DIGEST !== '0') digestText = formatDigest(recentDigest(all, { project: params?.project, currentSession: SESSION_ID }), params?.project);
+      if (process.env.AWM_RESTORE_DIGEST !== '0') {
+        // No project given: take it from the working folder when the store clearly ties the folder to one.
+        const inferred = params?.project ? undefined : inferProject(all, process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+        const project = params?.project ?? inferred;
+        digestText = formatDigest(recentDigest(all, { project, currentSession: SESSION_ID }), project, !!inferred);
+      }
       if (activeCount < 3) {
         coldStoreNudge = `🌱 **This memory store is nearly empty (${activeCount} ${activeCount === 1 ? 'memory' : 'memories'}).** Warm-start it before other work: recall the "onboard a new project" skill and follow it — or call \`onboard_scan\` on this project's docs/repo, refine the results, and save them with \`memory_write\` (canonical). Recall becomes useful immediately.`;
       }
