@@ -64,7 +64,8 @@ preference, an assumption proves wrong, or significant work completes.
 - **Name 2+ identifiers and the category words**: `docs/DEPLOY.md`, `railway up --service rowos-app`,
   *and* "production deploy", "Railway". A word that is only in a tag is invisible to the embedding.
 - **Point, don't copy:** for a procedure that lives in a doc, write the decision, the gotcha and
-  where the doc is, not the doc.
+  where the doc is, not the doc. A status or release memory ends with where its detail lives
+  ("what changed and the figures: `CHANGELOG.md`, 0.22.4"), or the next agent never looks.
 - **Fields:** `project` (one short word), `topic` (specific: `deploy-migrations`, not `deploy`),
   `intent` (decision / finding / todo / question / context), `confidence_level` (verified /
   observed / assumed), and 2-5 `questions` someone would ask later in their own words.
