@@ -793,6 +793,12 @@ export class PGliteEngramStore {
     await this.db.query(`UPDATE engrams SET supersedes = $1 WHERE id = $2`, [oldId, newId]);
   }
 
+  async unsupersedeEngram(oldId: string, byId: string): Promise<boolean> {
+    await this.readyPromise;
+    const r = await this.db.query(`UPDATE engrams SET superseded_by = NULL WHERE id = $1 AND superseded_by = $2 RETURNING id`, [oldId, byId]);
+    return r.rows.length > 0;
+  }
+
   async findActiveMatchByConcept(
     agentId: string,
     concept: string,

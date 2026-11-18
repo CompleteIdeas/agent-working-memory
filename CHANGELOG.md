@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased (0.22.6) — shorter guidance, a recent-memories list, and a safe retract
+
+- **Shorter agent guidance.** The block `awm setup` writes into CLAUDE.md / AGENTS.md / Cursor
+  rules, and the plugin skill, goes from 33 KB to 5.3 KB. It keeps everyday use (restore,
+  recall, write, keep it true) and says what AWM holds: decisions, rules, status and lessons,
+  plus pointers to the files with the detail. The full text moves to
+  `docs/agent-guide-reference.md`, now shipped in the package. Measured on 36 sessions
+  recovering two real projects from stores cut to a past moment: the same scores within noise
+  at 26-63% fewer tokens and about 17% lower cost per session.
+- **`memory_restore` lists recent memories.** The newest decisions, rules and lessons, then
+  status, as one-line pointers (date, title, id), plus the previous session's working notes.
+  Ordered by date, not by ranking, in a 14-day window anchored on the newest memory. Pass
+  `project` to limit it to one project (falls back to all when nothing is tagged with it);
+  `AWM_RESTORE_DIGEST=0` turns it off. On the RosterKeep recovery it raised the briefing score
+  from 7.3 to 10.3 of 11 and brought back all four rules in force in every run, where recall
+  alone found 1.3 of 4: broad queries rank older memories first.
+- **Retract fixes** (a real incident: retracting a note that had superseded a memory with 160
+  edges left that memory superseded and lowered confidence on 87 memories):
+  - retracting a memory now makes the memory it superseded current again, unless something
+    else has superseded it since;
+  - the 20-memory cap counts every memory penalised, breadth-first, each once (it counted
+    only the memories it recursed into, so a hub passed the penalty to all its neighbours);
+  - the penalty no longer travels along supersession (`causal`) or `temporal` edges;
+  - `memory_retract` and `POST /memory/retract` take `mistake: true` for a memory written by
+    mistake: it is removed and nothing else is penalised.
+- **Redaction:** a UUID written right after a credential word in prose ("account token
+  6c3e…") is masked. Railway tokens are UUIDs with no prefix, and only the `NAME=value` form
+  was caught.
+
 ## 0.22.5 (2026-11-16) — documentation reviewed against the code
 
 A full review of every page against `src/` and the 0.22.4 measurements; each finding was

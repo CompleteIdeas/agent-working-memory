@@ -466,6 +466,11 @@ export interface Retraction {
   reason: string;
   counterContent?: string;  // Optional: what the correct information is
   agentId: string;
+  /**
+   * The memory was written by mistake (a wrong link, a duplicate, a test), not found to be false.
+   * Removes it and undoes the supersession it made, without lowering related memories.
+   */
+  mistake?: boolean;
 }
 
 /**

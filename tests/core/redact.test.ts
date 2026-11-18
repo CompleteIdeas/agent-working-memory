@@ -124,3 +124,19 @@ describe('redactFields and describeFindings', () => {
     expect(line).toContain('personal contact data (email)');
   });
 });
+
+describe('a UUID token written in prose (2026-11-17)', () => {
+  const T = '6c3e1f20-9a4b-4c7d-8e2f-1a2b3c4d5e6f';
+  it('masks a UUID that follows a credential word with no = sign', () => {
+    for (const s of [`the completeideas account token ${T} is retired`, `Railway API key is ${T}`, `token: ${T}`]) {
+      const r = redactText(s);
+      expect(r.text).not.toContain(T);
+      expect(r.findings.map(f => f.type)).toContain('labelled_secret');
+    }
+  });
+  it('leaves ordinary ids alone', () => {
+    for (const s of [`Railway project id ${T}`, `tenant ${T} deleted`, `deployment ${T} live`]) {
+      expect(redactText(s).text).toContain(T);
+    }
+  });
+});

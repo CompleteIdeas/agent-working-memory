@@ -176,6 +176,13 @@ const RULES: Rule[] = [
     accept: (v) => credentialShaped(v) && !looksLikeNonValue(v)
       && !/[()]/.test(v) && !/^[A-Za-z_$][\w$]*\??\.[A-Za-z_$]/.test(v),
   },
+  // Prose with no `=`: "the completeideas account token 6c3e…-…" or "API key is 6c3e…". A UUID
+  // right after a credential word is a token (Railway's are UUIDs, with no prefix to match on).
+  // Found 2026-11-17 in a real store, where the assignment rule above had nothing to anchor on.
+  {
+    type: 'labelled_secret', tier: 'secret', switch: 'secret', group: 1, keepLast4: false,
+    pattern: /\b(?:token|secret|api[_ -]?key|password)\b(?:\s+(?:is|was|of|for))?\s*[-:]?\s+["'`]?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi,
+  },
 
   // --- pii tier ---
   {

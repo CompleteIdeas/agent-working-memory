@@ -36,6 +36,23 @@
  * Cohesion is computed at retract time (no schema/consolidation changes).
  * Cost: bounded by MAX_AFFECTED (20 nodes) × one batched `getAssociationsForBatch`
  * call — typically 10-25ms.
+ *
+ * 0.22.6 — three fixes after a real incident (2026-11-17)
+ * --------------------------------------------------------
+ * An agent wrote a note with `supersedes` pointing at the wrong memory (the owner's Oct 28
+ * decisions), noticed, and retracted the note. Three things went wrong:
+ *   1. The decisions memory STAYED superseded — by a retracted note — so recall kept down-ranking
+ *      it and labelling it out of date. Retract now undoes a supersession the retracted memory
+ *      made, when nothing else has replaced the old memory since.
+ *   2. The penalty reached 160 memories although MAX_AFFECTED is 20: the cap counted only the
+ *      nodes recursed INTO, not the neighbours penalised at the last hop, so one hub with 159
+ *      edges passed the penalty to all of them. The cap now counts every memory penalised, and
+ *      each is penalised at most once.
+ *   3. The penalty walked the supersession ('causal') edge. A wrong newer memory says nothing
+ *      about the older one it pointed at. Propagation now skips the edge types that narrative
+ *      inheritance already skips (invalidation, causal, temporal).
+ * And `mistake: true` retracts a memory written by mistake with no penalty at all: a wrong link
+ * or a duplicate is not misinformation, and nothing near it is suspect.
  */
 
 import type { IEngramStore as EngramStore } from '../storage/store.js';
@@ -69,6 +86,8 @@ export class RetractionEngine {
     associatesAffected: number;
     cohesion: NeighborhoodCohesion;
     narrativeEdgesInherited: number;
+    /** The memory this one had superseded, made current again. */
+    restoredId: string | null;
   }> {
     const target = await this.store.getEngram(retraction.targetEngramId);
     if (!target) {
@@ -77,6 +96,18 @@ export class RetractionEngine {
 
     // Mark the original as retracted
     await this.store.retractEngram(target.id, null);
+
+    // Undo the supersession the retracted memory made, so the memory it replaced is current again
+    // (only while the retracted one is still what replaced it).
+    let restoredId: string | null = null;
+    if (target.supersedes && await this.store.unsupersedeEngram(target.supersedes, target.id)) {
+      restoredId = target.supersedes;
+    }
+
+    if (retraction.mistake) {
+      const cohesion: NeighborhoodCohesion = { graphDensity: 0, tagOverlap: 0, score: 0, subgraphSize: 0 };
+      return { retractedId: target.id, correctionId: null, associatesAffected: 0, cohesion, narrativeEdgesInherited: 0, restoredId };
+    }
 
     let correctionId: string | null = null;
     let narrativeEdgesInherited = 0;
@@ -119,10 +150,10 @@ export class RetractionEngine {
     // Reduce confidence of associated engrams (contamination spread).
     // Depth 2 with cohesion-weighted penalty, capped at MAX_AFFECTED nodes.
     const associatesAffected = await this.propagateConfidenceReduction(
-      target.id, 0.1, 2, cohesion.score,
+      target.id, 0.1, 2, cohesion.score, 0, new Set([target.id]), new Set(restoredId ? [restoredId] : []),
     );
 
-    return { retractedId: target.id, correctionId, associatesAffected, cohesion, narrativeEdgesInherited };
+    return { retractedId: target.id, correctionId, associatesAffected, cohesion, narrativeEdgesInherited, restoredId };
   }
 
   /**
@@ -323,9 +354,11 @@ export class RetractionEngine {
     cohesionScore: number,
     currentDepth: number = 0,
     visited: Set<string> = new Set(),
+    /** Every memory penalised so far (the cap counts these) plus any that must not be. */
+    penalised: Set<string> = new Set(),
   ): Promise<number> {
     if (currentDepth >= maxDepth) return 0;
-    if (visited.size >= RetractionEngine.MAX_AFFECTED) return 0;
+    if (penalised.size >= RetractionEngine.MAX_AFFECTED) return 0;
     visited.add(engramId);
 
     // Cohesion multiplier: 0.5 (isolated) → 1.5 (densely coherent narrative).
@@ -334,14 +367,17 @@ export class RetractionEngine {
 
     let affected = 0;
     const associations = await this.store.getAssociationsFor(engramId);
+    const next: string[] = [];
     for (const assoc of associations) {
-      if (assoc.type === 'invalidation') continue; // Don't penalize corrections
-      if (visited.size >= RetractionEngine.MAX_AFFECTED) break;
+      // Don't penalise corrections, and don't walk supersession or time edges: a wrong newer
+      // memory says nothing about the older one it pointed at.
+      if (RetractionEngine.NARRATIVE_INHERIT_SKIP_TYPES.has(assoc.type)) continue;
+      if (penalised.size >= RetractionEngine.MAX_AFFECTED) break;
 
       const neighborId = assoc.fromEngramId === engramId
         ? assoc.toEngramId
         : assoc.fromEngramId;
-      if (visited.has(neighborId)) continue;
+      if (visited.has(neighborId) || penalised.has(neighborId)) continue;
 
       const neighbor = await this.store.getEngram(neighborId);
       if (!neighbor || neighbor.retracted) continue;
@@ -352,13 +388,19 @@ export class RetractionEngine {
       const scaledPenalty = penalty * assoc.weight * depthDecay * cohesionMultiplier;
       const newConfidence = Math.max(0.1, neighbor.confidence - scaledPenalty);
       await this.store.updateConfidence(neighborId, newConfidence);
+      penalised.add(neighborId);
+      next.push(neighborId);
       affected++;
+    }
+    // Then one hop further, breadth-first, so the nearest neighbours use the cap first.
+    for (const neighborId of next) {
+      if (penalised.size >= RetractionEngine.MAX_AFFECTED) break;
 
       // Recurse to next depth — cohesion is computed once at the source
       // and applied uniformly through the propagation. Recomputing per-hop
       // would be expensive and could cause oscillation.
       affected += await this.propagateConfidenceReduction(
-        neighborId, penalty, maxDepth, cohesionScore, currentDepth + 1, visited,
+        neighborId, penalty, maxDepth, cohesionScore, currentDepth + 1, visited, penalised,
       );
     }
     return affected;

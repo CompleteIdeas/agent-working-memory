@@ -108,6 +108,7 @@ import { formatRecallResultLine } from './core/format-recall.js';
 import { newestConflicting } from './core/conflicts.js';
 import { missingValueNote } from './core/asked-value.js';
 import { packRecallByBudget, formatTokenFooter, estimateTokens } from './core/token-budget.js';
+import { recentDigest, formatDigest } from './core/recent-digest.js';
 
 // --- Incognito Mode ---
 // When AWM_INCOGNITO=1, register zero tools. Claude won't see memory tools at all.
@@ -815,13 +816,16 @@ Always call this after using a recalled memory so the system learns what's valua
 
 server.tool(
   'memory_retract',
-  `Retract a memory that turned out to be wrong. Creates a correction and reduces confidence of related memories.
-
-Use this when you discover a memory contains incorrect information.`,
+  `Retract a memory. Two cases:
+- It turned out to be FALSE: optionally give the correction. Up to 20 closely related memories lose a little confidence, since they may share the wrong story.
+- You wrote it BY MISTAKE (wrong supersedes target, duplicate, test, wrong store): pass mistake: true. Nothing else is touched.
+Either way, if the retracted memory had superseded another, that one becomes current again.
+For a fact that was true and has since changed, use memory_supersede instead.`,
   {
-    engram_id: z.string().describe('ID of the wrong memory'),
-    reason: z.string().describe('Why is this memory wrong?'),
+    engram_id: z.string().describe('ID of the memory to retract'),
+    reason: z.string().describe('Why it is wrong, or what the mistake was'),
     correction: z.string().optional().describe('What is the correct information? (creates a new memory)'),
+    mistake: z.boolean().optional().describe('true: you wrote this memory by mistake; it is removed without lowering related memories'),
   },
   async (params) => {
     const result = await retractionEngine.retract({
@@ -829,13 +833,15 @@ Use this when you discover a memory contains incorrect information.`,
       targetEngramId: params.engram_id,
       reason: params.reason,
       counterContent: params.correction,
+      mistake: params.mistake === true,
     });
 
     const parts = [`Memory ${params.engram_id} retracted.`];
     if (result.correctionId) {
       parts.push(`Correction stored as ${result.correctionId}.`);
     }
-    parts.push(`${result.associatesAffected} related memories had confidence reduced.`);
+    if (result.restoredId) parts.push(`${result.restoredId}, which it had superseded, is current again.`);
+    parts.push(params.mistake ? 'No other memory was changed.' : `${result.associatesAffected} related memories had confidence reduced.`);
 
     return {
       content: [{
@@ -1021,8 +1027,10 @@ Use this at the start of every session or after compaction to pick up where you 
   {
     capabilities: z.array(z.string()).max(20).optional()
       .describe('What you can do for AWM with your own model, declared once per session. "questions": AWM will hand you a few of your memories that have no questions yet (in this reply and at memory_task_end), and you write them back with memory_set_questions. Questions are how a memory is found when someone asks in their own words.'),
+    project: z.string().max(100).optional()
+      .describe('The project you are working on (the same word you pass to memory_write). Limits the list of recent memories to it.'),
   },
-  async (params: { capabilities?: string[] }) => {
+  async (params: { capabilities?: string[]; project?: string }) => {
     for (const c of params?.capabilities ?? []) declaredCapabilities.add(c.trim().toLowerCase());
     const checkpoint = await store.getCheckpoint(AGENT_ID);
     // 0.20: this session's own checkpoint wins over the agent-level slot, which
@@ -1037,8 +1045,11 @@ Use this at the start of every session or after compaction to pick up where you 
 
     // Cold-store nudge: an empty store means the agent has nothing to recall — offer to warm-start.
     let coldStoreNudge = '';
+    let digestText = '';
     try {
-      const activeCount = (await store.getEngramsByAgent(AGENT_ID)).length;
+      const all = await store.getEngramsByAgent(AGENT_ID);
+      const activeCount = all.length;
+      if (process.env.AWM_RESTORE_DIGEST !== '0') digestText = formatDigest(recentDigest(all, { project: params?.project, currentSession: SESSION_ID }), params?.project);
       if (activeCount < 3) {
         coldStoreNudge = `🌱 **This memory store is nearly empty (${activeCount} ${activeCount === 1 ? 'memory' : 'memories'}).** Warm-start it before other work: recall the "onboard a new project" skill and follow it — or call \`onboard_scan\` on this project's docs/repo, refine the results, and save them with \`memory_write\` (canonical). Recall becomes useful immediately.`;
       }
@@ -1143,6 +1154,7 @@ Use this at the start of every session or after compaction to pick up where you 
     if (lastWrite) {
       parts.push(`\n**Last write:** ${lastWrite.concept}\n${lastWrite.content}`);
     }
+    if (digestText) parts.push(digestText);
 
     if (recalledMemories.length > 0) {
       parts.push(`\n**Recalled memories (${recalledMemories.length}):**`);

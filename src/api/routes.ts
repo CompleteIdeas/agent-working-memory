@@ -421,6 +421,7 @@ export function registerRoutes(app: FastifyInstance, deps: MemoryDeps): void {
       targetEngramId: string;
       reason: string;
       counterContent?: string;
+      mistake?: boolean;
     };
 
     const result = await retractionEngine.retract({
@@ -428,6 +429,7 @@ export function registerRoutes(app: FastifyInstance, deps: MemoryDeps): void {
       targetEngramId: body.targetEngramId,
       reason: body.reason,
       counterContent: body.counterContent,
+      mistake: body.mistake === true,
     });
 
     // Touch activity for consolidation scheduling

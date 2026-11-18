@@ -74,6 +74,7 @@
     "README.md",
     "AGENTS.md",
     "llms.txt",
+    "docs/agent-guide-reference.md",
     "LICENSE"
   ],
   "dependencies": {

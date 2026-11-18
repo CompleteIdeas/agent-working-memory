@@ -1317,6 +1317,14 @@ export class EngramStore {
   }
 
   /**
+   * Undo a supersession: `oldId` is current again, but only if `byId` is still what replaced it.
+   * Returns whether anything changed.
+   */
+  unsupersedeEngram(oldId: string, byId: string): boolean {
+    return this.db.prepare('UPDATE engrams SET superseded_by = NULL WHERE id = ? AND superseded_by = ?').run(oldId, byId).changes > 0;
+  }
+
+  /**
    * Find the most recent active engram matching `concept` (case-insensitive,
    * trimmed) and all of `requiredTags`. Excludes superseded and retracted
    * engrams. Used by /memory/supersede Form B (0.8 Cluster D) and by
