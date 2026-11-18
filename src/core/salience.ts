@@ -169,7 +169,20 @@ export interface SalienceInput {
   novelty?: number;
   /** Memory class — canonical memories get salience floor of 0.7 and never stage. */
   memoryClass?: MemoryClass;
+  /**
+   * The person said it (`origin_class: "user-stated"`). A note dropped in mid-task — "Jerry
+   * prefers a text", "the coaches meeting moved to Thursday" — has none of the signals this
+   * scorer rewards (surprise, a decision, a root cause, effort) and often overlaps the store,
+   * so on a real store six such notes scored 0.07-0.08 and were kept at confidence 0.27,
+   * tagged low-salience (2026-11-17). What the owner tells you is worth keeping: a working
+   * memory gets USER_STATED_FLOOR, which keeps it active at ordinary confidence. Canonical
+   * stays an explicit choice.
+   */
+  userStated?: boolean;
 }
+
+/** Salience floor for a working memory the person stated (see SalienceInput.userStated). */
+export const USER_STATED_FLOOR = 0.5;
 
 export interface SalienceResult {
   score: number;
@@ -331,6 +344,10 @@ export function evaluateSalience(
     reasonCodes.push('class:structural');
   } else if (memoryClass === 'ephemeral') {
     reasonCodes.push('class:ephemeral');
+  } else if (input.userStated) {
+    // The person said it: keep it active at ordinary confidence, without canonical promotion.
+    score = Math.max(score, USER_STATED_FLOOR);
+    reasonCodes.push('origin:user-stated');
   } else if (verifiedFindingFloor) {
     // Verified operational record: 0.45 floor — keeps it active without canonical promotion
     score = Math.max(score, 0.45);

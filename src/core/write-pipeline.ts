@@ -423,6 +423,7 @@ async function performWriteRedacted(
     resolutionEffort: input.resolutionEffort,
     novelty: noveltyResult.novelty,
     memoryClass: effectiveMemoryClass,
+    userStated: input.originClass === 'user-stated',
   });
 
   // -- Reinforce / Supersede branching --

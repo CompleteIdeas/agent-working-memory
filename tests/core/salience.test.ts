@@ -301,3 +301,22 @@ describe('D4: AWM_FEEDBACK_NAMES override', () => {
     }
   });
 });
+
+describe('user-stated notes (2026-11-17)', () => {
+  // A note dropped in mid-task overlaps the store and carries no surprise, decision or cause.
+  const note = { content: 'The coaches meeting moved to Thursday evening.', surprise: 0, novelty: 0.1 };
+  it('a plain note with no signals is scored as trivia', () => {
+    expect(evaluateSalience(note).disposition).not.toBe('active');
+  });
+  it('the same note, stated by the person, is kept active without becoming canonical', () => {
+    const r = evaluateSalience({ ...note, userStated: true });
+    expect(r.disposition).toBe('active');
+    expect(r.score).toBe(0.5);
+    expect(r.reasonCodes).toContain('origin:user-stated');
+    expect(r.reasonCodes).not.toContain('class:canonical');
+  });
+  it('does not lower a canonical write, and leaves ephemeral notes alone', () => {
+    expect(evaluateSalience({ ...note, userStated: true, memoryClass: 'canonical' }).score).toBe(0.7);
+    expect(evaluateSalience({ ...note, userStated: true, memoryClass: 'ephemeral' }).reasonCodes).not.toContain('origin:user-stated');
+  });
+});

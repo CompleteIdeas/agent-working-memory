@@ -478,6 +478,10 @@ read the file for the detail.
 ### Writing (\`memory_write\`, as you learn, not batched at the end)
 Write when a decision is made or changed, a root cause is found, the owner states a rule or
 preference, an assumption proves wrong, or significant work completes.
+- **The owner drops in something off the current task** (a note, a reminder, an issue from
+  another project): switch to it at once. Write it now with \`origin_class: "user-stated"\`
+  (kept, not scored as trivia) and the \`project\` it is about, not this session's; recall on it
+  if it is a question or touches something you know; then return to the task.
 - **Lead with the rule or fact**, then the why. The first sentence is what search sees most.
 - **Name 2+ identifiers and the category words**: \`docs/DEPLOY.md\`, \`railway up --service rowos-app\`,
   *and* "production deploy", "Railway". A word that is only in a tag is invisible to the embedding.

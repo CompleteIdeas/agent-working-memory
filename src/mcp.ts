@@ -348,7 +348,7 @@ The concept should be a short label (3-8 words). The content should be the full 
     session_id: z.string().optional()
       .describe('Session/conversation grouping ID. Memories with same session_id are associated.'),
     origin_class: z.enum(['user-stated', 'tool-output', 'inference', 'recipe']).optional()
-      .describe('Provenance (D5, log-only): where this knowledge came from. user-stated = the human said it; tool-output = read from a tool/system; inference = your reasoning; recipe = produced by a cognition recipe.'),
+      .describe('Where this knowledge came from. user-stated = the person told you (a note, a preference, a fact they dropped in, even off the current task): kept active at ordinary confidence instead of being scored as trivia. tool-output = read from a tool or system; inference = your reasoning; recipe = produced by a cognition recipe.'),
     recipe_id: z.string().optional()
       .describe('Cognition-recipe id+version when origin_class is recipe.'),
     valid_from: z.string().optional()

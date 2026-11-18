@@ -32,6 +32,14 @@
   - the penalty no longer travels along supersession (`causal`) or `temporal` edges;
   - `memory_retract` and `POST /memory/retract` take `mistake: true` for a memory written by
     mistake: it is removed and nothing else is penalised.
+- **What the person tells you is kept.** A note dropped in mid-task ("Jerry prefers a text",
+  "the coaches meeting moved to Thursday") has none of the signals the write gate rewards: on a
+  real store six such notes scored 0.07-0.08 and were kept at confidence 0.27, tagged
+  `low-salience`, to fade if nobody asked. `origin_class: "user-stated"`, which was only
+  logged, now gives a working memory a 0.5 salience floor: active, confidence 0.45, not
+  canonical. The same six notes came back first when asked in plain words. The guidance tells
+  the agent to switch to such a note at once, write it under the project it is about (not
+  the session's) and return to the task.
 - **Redaction:** a UUID written right after a credential word in prose ("account token
   6c3e…") is masked. Railway tokens are UUIDs with no prefix, and only the `NAME=value` form
   was caught.
