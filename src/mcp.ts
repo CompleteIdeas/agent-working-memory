@@ -67,6 +67,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 
 import { EngramStore } from './storage/sqlite.js';
+import { backupSettingsFromEnv, runScheduledBackup } from './storage/scheduled-backup.js';
 import { openStore, getConfiguredBackend, type StoreBackend } from './storage/factory.js';
 import type { IEngramStore } from './storage/store.js';
 import { ActivationEngine } from './engine/activation.js';
@@ -180,6 +181,31 @@ const consolidationScheduler = new ConsolidationScheduler(store, consolidationEn
 stagingBuffer.start(DEFAULT_AGENT_CONFIG.stagingTtlMs);
 consolidationScheduler.start();
 startLoopLagMonitor();
+
+// Scheduled backup (0.22.6). Before this the MCP server took none, so an install that never
+// ran `awm serve` had no backup at all. Every MCP process checks hourly; a backup is taken only
+// when none younger than AWM_BACKUP_INTERVAL_HOURS (24) exists, so several sessions sharing a
+// store make one copy a day between them. SQLite only. See src/storage/scheduled-backup.ts.
+let backupTimer: ReturnType<typeof setInterval> | null = null;
+if (BACKEND === 'sqlite') {
+  const backupSettings = backupSettingsFromEnv();
+  if (backupSettings.intervalHours > 0) {
+    const backupTick = () => {
+      runScheduledBackup((store as unknown as EngramStore).getDb(), { dbPath: resolve(DB_PATH), ...backupSettings })
+        .then(outcome => {
+          if (outcome.status === 'created') {
+            log(AGENT_ID, 'backup', `created ${outcome.path}${outcome.removed?.length ? ` (pruned ${outcome.removed.length})` : ''}`);
+          } else if (outcome.status === 'failed') {
+            log(AGENT_ID, 'backup', `FAILED: ${outcome.reason}`);
+          }
+        })
+        .catch(() => { /* runScheduledBackup reports failures itself */ });
+    };
+    setTimeout(backupTick, 2 * 60_000).unref();
+    backupTimer = setInterval(backupTick, 60 * 60_000);
+    backupTimer.unref();
+  }
+}
 
 /** 0.22 capability hand-off: what this session's host declared it can do (memory_restore). */
 const declaredCapabilities = new Set<string>();
@@ -1773,6 +1799,7 @@ async function main() {
   // Clean shutdown
   const cleanup = async () => {
     sidecar.close();
+    if (backupTimer) clearInterval(backupTimer);
     consolidationScheduler.stop();
     stagingBuffer.stop();
     if (BACKEND === 'sqlite') {

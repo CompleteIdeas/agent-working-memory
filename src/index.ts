@@ -1,7 +1,7 @@
 // Copyright 2026 Robert Winter / Complete Ideas
 // SPDX-License-Identifier: Apache-2.0
 import { recalibrateIfStale } from './engine/abstention-calibration.js';
-import { readFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
+import { readFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { resolve, dirname, basename } from 'node:path';
 import Fastify from 'fastify';
 import { VERSION } from './version.js';
@@ -102,10 +102,13 @@ async function main() {
     const dbDir = dirname(resolve(DB_PATH));
     const backupDir = resolve(dbDir, 'backups');
     if (existsSync(backupDir)) {
+      // Newest first by modification time, not by name: names from different writers
+      // (`memory-2026-…`, `memory-auto-…`, `memory-manual-…`) do not sort by date.
       const backups = readdirSync(backupDir)
         .filter(f => f.endsWith('.db'))
-        .sort()
-        .reverse();
+        .map(f => ({ f, m: statSync(resolve(backupDir, f)).mtimeMs }))
+        .sort((a, b) => b.m - a.m)
+        .map(x => x.f);
       if (backups.length > 0) {
         const restorePath = resolve(backupDir, backups[0]);
         console.error(`Attempting restore from: ${restorePath}`);
@@ -200,8 +203,10 @@ async function main() {
       const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
       const backupPath = resolve(backupDir, `${basename(DB_PATH, '.db')}-${ts}.db`);
       store.backup(backupPath);
-      // Prune: keep only last 6 backups
-      const backups = readdirSync(backupDir).filter(f => f.endsWith('.db')).sort();
+      // Prune: keep only the last 6 of THESE ten-minute backups. Other files in backups/
+      // (the MCP server's daily `-auto-` copies, manual or pre-repair copies) are not ours.
+      const own = new RegExp(`^${basename(DB_PATH, '.db').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d{4}-\\d{2}-\\d{2}T`);
+      const backups = readdirSync(backupDir).filter(f => f.endsWith('.db') && own.test(f)).sort();
       while (backups.length > 6) {
         const old = backups.shift()!;
         try { unlinkSync(resolve(backupDir, old)); } catch { /* non-fatal */ }
