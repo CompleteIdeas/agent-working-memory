@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.22.7 (unreleased) — a pronoun no longer pulls recall toward the most-used memories; Ettin at full precision
+
+- **A question with a pronoun is searched as asked.** Since 2026-03-24, a query containing it,
+  that, this, they, there, he, she, his, her or their had the tags of the store's ten most-used
+  memories appended (on a work store: "equihub sprint-status hive coordination"). Those words
+  pulled search and the re-ranker toward the store's most popular memories, whatever was
+  asked: one sprint-status memory took first place on 9 missed test questions. It fired on 35%
+  of the decision questions and 28% of the natural-language ones. Removed.
+- **The natural-language re-ranker runs at full precision.** New `AWM_RERANKER_DTYPE_NATURAL`,
+  default `fp32`, for Ettin-17m only; MiniLM, which scores keyword lookups, stays at `q8`
+  (`AWM_RERANKER_DTYPE`), because at fp32 it lost 2 identifier and 1 topic question. Costs
+  about 56 ms per natural-language recall and a larger first download. `q8` restores 0.22.6.
+  A calibrated abstention gate now records this precision and refits after a change.
+- **Measured** on the real-store snapshot, end to end, first place / top 3:
+  decisions 56.7% / 66.7% -> 62.5% / 74.2% (+7 / +9 of 120), natural-language questions
+  48.5% / 67.0% -> 59.3% / 72.7% (+21 / +11 of 194). On a copy of the live store (offline
+  re-scoring of the same candidate pools): decisions +6 / +5, natural language +11 / +11.
+  Identifier and topic lookups unchanged. Method, the models that were tried and did not win
+  (ColBERT late interaction, Ettin-32m, inference-free sparse, recency and popularity priors):
+  `tests/realstore-eval/bakeoff/`.
+
 ## 0.22.6 (2026-12-07) — shorter guidance, a recent-memories list, daily backups from the MCP server, and a safe retract
 
 - **Shorter agent guidance.** The block `awm setup` writes into CLAUDE.md / AGENTS.md / Cursor

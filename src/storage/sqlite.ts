@@ -249,9 +249,9 @@ export class EngramStore {
       CREATE INDEX IF NOT EXISTS idx_engrams_stage ON engrams(agent_id, stage);
       CREATE INDEX IF NOT EXISTS idx_engrams_concept ON engrams(concept);
       CREATE INDEX IF NOT EXISTS idx_engrams_retracted ON engrams(agent_id, retracted);
-      -- Serves getTopAccessedTags: the recall path's pronoun branch needs the ten
-      -- most-accessed engrams, and without this it filters then sorts the whole
-      -- agent partition on every query containing "it", "this" or "that".
+      -- Serves getTopAccessedTags (the ten most-accessed engrams). Its caller, recall's
+      -- pronoun branch, was removed in 0.22.7; the index is kept so existing stores and
+      -- new ones keep the same schema.
       CREATE INDEX IF NOT EXISTS idx_engrams_access ON engrams(agent_id, stage, access_count DESC);
 
       CREATE TABLE IF NOT EXISTS associations (

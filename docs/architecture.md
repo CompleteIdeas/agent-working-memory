@@ -73,7 +73,6 @@ the top of that file is the other copy of this list.
 
 | Phase | Name | What it does |
 |-------|------|-------------|
-| −1 | Coreference expansion | Conditional: only when the query contains pronouns. |
 | 0 | Query expansion | flan-t5-small adds related terms. **Off on every path since 0.22.1** (MCP `memory_recall` defaulted `use_expansion` to true until then); `AWM_DEFAULT_EXPANSION=1` or a per-call `use_expansion: true` turns it on. Measured 2026-11-02: no change in top-1 on any suite, ~150-220 ms per short query, and the model mostly echoes the query back. |
 | 1 | Vector embedding | Embed the query, bge-small 384d. |
 | 2 | Parallel retrieval | Dual FTS5/BM25 + native vector top-K, concurrently. Only a natural-language query (`isNaturalQuery`) also searches the memories' stored questions (`withQuestions`, 0.22); keyword lookups never read that index. |

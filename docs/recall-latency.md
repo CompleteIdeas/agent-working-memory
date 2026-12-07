@@ -230,6 +230,9 @@ the dominant cost in daily use; it isn't.
 
 ### One real outlier: the pronoun branch
 
+> **0.22.7:** the pronoun branch is removed. It also hurt ranking: appending the most-used
+> memories' tags pulled recall toward them whatever was asked (2026-12-07 recall bake-off, CHANGELOG 0.22.7).
+
 A query containing `she|he|they|her|his|him|their|it|that|this|there` triggers
 a branch that calls `getEngramsByAgents(agentIds, 'active')` — **every active
 engram, loaded into JS** — sorts them by access count and keeps five tag words

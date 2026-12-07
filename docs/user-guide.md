@@ -211,6 +211,7 @@ Claude Code will automatically use these tools when appropriate. You can also tr
 | `AWM_EMBED_MODEL` | `Xenova/bge-small-en-v1.5` | Embedding model (BAAI retrieval-optimized, default since 0.7) |
 | `AWM_EMBED_DIMS` | `384` | Embedding dimensions |
 | `AWM_RERANKER_MODEL` | `Xenova/ms-marco-MiniLM-L-6-v2` | Cross-encoder reranker model (keyword-shaped queries) |
+| `AWM_RERANKER_DTYPE_NATURAL` | `fp32` | Precision of the natural-language cross-encoder (0.22.7); `q8` is smaller and slightly faster but less accurate |
 | `AWM_RERANKER_MODEL_NATURAL` | `cross-encoder/ettin-reranker-17m-v1` | Second cross-encoder for natural-language questions (since 0.22); `off` uses the main one for every query |
 | `AWM_RERANKER_DTYPE` | `q8` | Reranker precision (q8 since 0.19); `fp32` restores the pre-0.19 ranker and gives back the ~30% latency saving (process restart needed) |
 
