@@ -78,7 +78,10 @@ SEC=$(node -e "console.log(require(process.env.HOME+'/.mcp.json').mcpServers['ag
 chk "bearer secret NOT in settings.json"       "! grep -q '$SEC' \$HOME/.claude/settings.json"
 chk "UserPromptSubmit prime hook wired"        "grep -q awm-prime.cjs \$HOME/.claude/settings.json"
 chk "recommended rerank flags written"         "grep -q AWM_RERANK_WINDOW \$HOME/.claude/settings.json || grep -q AWM_RERANK_WINDOW \$HOME/.mcp.json"
-chk "CLAUDE.md guidance mentions recall_id"    "grep -q recall_id \$HOME/.claude/CLAUDE.md"
+# 0.22.6: the short guidance leaves recall_id and explicit feedback to the reference page it links
+# (implicit feedback on Stop credits recalls without the agent), so check the link and that page.
+chk "CLAUDE.md guidance links the full reference" "grep -q agent-guide-reference \$HOME/.claude/CLAUDE.md"
+chk "shipped reference page documents recall_id" "grep -q recall_id \$(npm root -g)/agent-working-memory/docs/agent-guide-reference.md"
 chk "CLAUDE.md guidance mentions ABSTAINED"    "grep -q 'RECALL ABSTAINED' \$HOME/.claude/CLAUDE.md"
 echo "  agent id chosen: $(node -e "console.log(require(process.env.HOME+'/.mcp.json').mcpServers['agent-working-memory'].env.AWM_AGENT_ID)")"
 
