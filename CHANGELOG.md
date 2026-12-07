@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.22.7 (unreleased) — a pronoun no longer pulls recall toward the most-used memories; Ettin at full precision
+## 0.22.7 (2026-12-07) — a pronoun no longer pulls recall toward the most-used memories; Ettin at full precision
 
 - **A question with a pronoun is searched as asked.** Since 2026-03-24, a query containing it,
   that, this, they, there, he, she, his, her or their had the tags of the store's ten most-used
