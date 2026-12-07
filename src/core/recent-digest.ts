@@ -27,6 +27,10 @@ export interface DigestOptions {
   maxRules?: number;
   maxOther?: number;
   maxNotes?: number;
+  maxStanding?: number;
+  maxOpen?: number;
+  /** Open items older than this many days before the newest memory are left out. */
+  openWindowDays?: number;
   /** This session's id: its own notes are left out of "the last session's notes". */
   currentSession?: string;
   now?: Date;
@@ -37,6 +41,16 @@ export interface DigestLine { id: string; date: string; concept: string; rule: b
 export interface Digest {
   rules: DigestLine[];
   other: DigestLine[];
+  /**
+   * Rules and owner decisions older than the window that still hold (not superseded, not
+   * expired). Project-scoped lists only. Added 2026-12-06: briefings from the short agent
+   * guidance missed standing rules a month or two old ("no hosted model", "staging copy of the
+   * real club"), because a burst of new decisions filled the 8 rule lines and the 14-day window
+   * left the older rules out entirely.
+   */
+  standing: DigestLine[];
+  /** Open to-dos and questions (intent todo/question) not already listed: what waits on someone. */
+  open: DigestLine[];
   /** Working notes (scope: "session") from the most recent session that wrote any. */
   notes: DigestLine[];
   /** The project filter matched nothing, so the list covers every project. */
@@ -60,6 +74,25 @@ const tagValue = (tags: string[], key: string): string | undefined => {
 
 export function isRuleLike(e: Pick<Engram, 'concept' | 'tags'>): boolean {
   return tagValue(e.tags, 'intent') === 'decision' || RULE_CONCEPT.test(e.concept);
+}
+
+/** Words that make a title read as a standing rule rather than a one-off decision. */
+const STANDING_CONCEPT = /\b(never|must|always|only|freeze|frozen|rules?|policy|lessons?|do not|don't|requires?|forbidden|guardrails?)\b/i;
+
+/**
+ * Order for the standing list: a title that states a rule first, then what the owner said in
+ * their own words (origin user-stated), then newest. Measured on the real store (2026-12-06):
+ * this puts "no hosted models" and "speed rule is absolute" (AWM) and "seniors must be on
+ * varsity", "high school = grades 9-12" (RosterKeep) at the top; newest-first alone surfaced
+ * one-off approvals instead.
+ */
+function standingRank(e: Engram): [number, number, number] {
+  return [STANDING_CONCEPT.test(e.concept) ? 0 : 1, e.originClass === 'user-stated' ? 0 : 1, -e.createdAt.getTime()];
+}
+
+function byRank(a: Engram, b: Engram): number {
+  const ra = standingRank(a), rb = standingRank(b);
+  return ra[0] - rb[0] || ra[1] - rb[1] || ra[2] - rb[2];
 }
 
 function eligible(e: Engram, now: number): boolean {
@@ -125,7 +158,7 @@ export function recentDigest(engrams: Engram[], opts: DigestOptions = {}): Diges
   notePool.sort((a, b) => +b.createdAt - +a.createdAt);
   const lastSession = notePool[0]?.writerSession;
   const notes = notePool.filter(e => e.writerSession === lastSession).slice(0, opts.maxNotes ?? 5).map(e => line(e, false));
-  if (!pool.length) return { rules: [], other: [], notes, projectFallback };
+  if (!pool.length) return { rules: [], other: [], standing: [], open: [], notes, projectFallback };
   pool.sort((a, b) => +b.createdAt - +a.createdAt);
   const cutoff = +pool[0].createdAt - windowMs;
   let recent = pool.filter(e => +e.createdAt >= cutoff);
@@ -149,11 +182,25 @@ export function recentDigest(engrams: Engram[], opts: DigestOptions = {}): Diges
     if (isRuleLike(e)) { if (rules.length < (opts.maxRules ?? 8) && room(perRules, p, RULES_PER_PROJECT)) rules.push(line(e, true)); }
     else if (other.length < (opts.maxOther ?? 10) && room(perOther, p, OTHER_PER_PROJECT)) other.push(line(e, false));
   }
-  return { rules, other, notes, projectFallback };
+  // Scoped to one project: rules older than the window that still hold, and open items.
+  // Unscoped lists stay short (a few lines for each of several projects).
+  const standing: DigestLine[] = [], open: DigestLine[] = [];
+  if (!unscoped) {
+    const shown = new Set([...rules, ...other].map(l => l.id));
+    pool.filter(e => +e.createdAt < cutoff && isRuleLike(e)).sort(byRank)
+      .slice(0, opts.maxStanding ?? 8).forEach(e => { standing.push(line(e, true)); shown.add(e.id); });
+    const openCutoff = +pool[0].createdAt - (opts.openWindowDays ?? 45) * 86_400_000;
+    for (const e of pool) {
+      if (open.length >= (opts.maxOpen ?? 6)) break;
+      const intent = tagValue(e.tags, 'intent');
+      if ((intent === 'todo' || intent === 'question') && !shown.has(e.id) && +e.createdAt >= openCutoff) open.push(line(e, false));
+    }
+  }
+  return { rules, other, standing, open, notes, projectFallback };
 }
 
 export function formatDigest(d: Digest, project?: string, inferred = false): string {
-  if (!d.rules.length && !d.other.length && !d.notes.length) return '';
+  if (!d.rules.length && !d.other.length && !d.notes.length && !d.standing?.length && !d.open?.length) return '';
   const showProj = !project || d.projectFallback;
   const fmt = (l: DigestLine) => `- ${l.date} · ${l.concept}${showProj && l.project ? ` (${l.project})` : ''} [${l.id.slice(0, 8)}]`;
   const out: string[] = ['', `**Recent memories${project && !d.projectFallback ? ` for ${project}` : ''}, newest first.** These are pointers: recall one by its title for the detail, and read the file it names when it names one.`];
@@ -161,7 +208,9 @@ export function formatDigest(d: Digest, project?: string, inferred = false): str
   if (d.projectFallback) out.push(`_(No memories are tagged proj=${project}; showing the most recently active projects.)_`);
   else if (!project) out.push('_(No project given: the most recently active projects, a few lines each. Pass `project` for one project\'s full list.)_');
   if (d.rules.length) { out.push('Decisions, rules and lessons:'); out.push(...d.rules.map(fmt)); }
+  if (d.standing?.length) { out.push('Older rules still in force (recall each by title before acting in its area):'); out.push(...d.standing.map(fmt)); }
   if (d.other.length) { out.push('Status and findings:'); out.push(...d.other.map(fmt)); }
+  if (d.open?.length) { out.push('Open items (to-dos and questions waiting on someone):'); out.push(...d.open.map(fmt)); }
   if (d.notes.length) { out.push("The last session's working notes (it may have stopped mid-task):"); out.push(...d.notes.map(fmt)); }
   return out.join('\n');
 }
