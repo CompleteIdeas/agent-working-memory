@@ -5,7 +5,6 @@
  *
  * Cognitive retrieval pipeline — phases as shipped (D4 honesty pass 2026-07-30;
  * default-OFF phases are marked, since operators tune from this header):
- *   -1. Coreference expansion (conditional: query contains pronouns)
  *   0. Query expansion (flan-t5-small; caller-gated, OFF on every path since
  *      0.22.1 — MCP memory_recall no longer defaults use_expansion to true.
  *      AWM_DEFAULT_EXPANSION=1 or a per-call use_expansion: true turns it on.)
@@ -297,25 +296,11 @@ export class ActivationEngine {
         temporal = null;
       }
     }
-    const pronounPattern = /\b(she|he|they|her|his|him|their|it|that|this|there)\b/i;
-    if (pronounPattern.test(queryContext)) {
-      prof.begin('pronounEntities');
-      try {
-        // Bounded in SQL. This used to load EVERY active engram to pick five
-        // tag words — 280ms median on 2.1% of real prompts. See
-        // EngramStore.getTopAccessedTags and docs/recall-latency.md.
-        const recentEntities = (await this.store.getTopAccessedTags(agentIds, 10, 'active'))
-          .flat()
-          .filter(t => t.length >= 3 && !/^(session-|low-|D\d)/.test(t))
-          .filter((v, i, a) => a.indexOf(v) === i)
-          .slice(0, 5);
-        if (recentEntities.length > 0) {
-          queryContext = `${queryContext} ${recentEntities.join(' ')}`;
-        }
-      } catch { /* non-fatal */ }
-    }
-
-    prof.end('pronounEntities');
+    // 0.22.7: the pronoun branch is gone. Since 2026-03-24 a query containing it, that,
+    // this, they, there, he, she, his, her or their had the tags of the store's ten most-used
+    // memories appended, which pulled recall toward the most popular memories whatever was
+    // asked. Removing it gained 4-11 first places per question set on the 2026-12-07 bake-off
+    // (tests/realstore-eval/bakeoff/, CHANGELOG 0.22.7).
     // Phase 0: Query expansion — add related terms to improve BM25 recall
     let searchContext = queryContext;
 
@@ -347,7 +332,7 @@ export class ActivationEngine {
     }
 
     prof.end('expansion');
-    // Phase 1: Embed query for vector similarity (uses coref-expanded context)
+    // Phase 1: Embed query for vector similarity
     let queryEmbedding: number[] | null = null;
     prof.begin('embed');
     try {

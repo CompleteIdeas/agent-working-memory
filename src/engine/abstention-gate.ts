@@ -36,7 +36,7 @@
 
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { mainRerankerModel, naturalRerankerModel } from '../core/reranker.js';
+import { mainRerankerModel, naturalRerankerModel, naturalRerankerDtype } from '../core/reranker.js';
 
 export type SignalBand = 'answer' | 'low' | 'withhold';
 
@@ -85,7 +85,10 @@ export interface GateModel {
 
 /** The stamp for the cross-encoders this process scores with. */
 export function currentRerankers(): string {
-  return `${mainRerankerModel()}|${naturalRerankerModel() ?? ''}`;
+  // 0.22.7: the natural model's precision is part of the stamp, because fp32 and int8 Ettin
+  // give different scores; a gate fitted on one stands aside on the other until it is refit.
+  const natural = naturalRerankerModel();
+  return `${mainRerankerModel()}|${natural ? `${natural}@${naturalRerankerDtype()}` : ''}`;
 }
 
 /** The fitted parameters and thresholds for one query shape. */

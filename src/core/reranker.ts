@@ -76,9 +76,24 @@ const NATURAL_MODEL_RAW = (process.env.AWM_RERANKER_MODEL_NATURAL ?? DEFAULT_NAT
 const NATURAL_MODEL_ID: string | null =
   NATURAL_MODEL_RAW && NATURAL_MODEL_RAW !== 'off' && NATURAL_MODEL_RAW !== MODEL_ID ? NATURAL_MODEL_RAW : null;
 
+/**
+ * 0.22.7: the natural-language model's own weight precision, default fp32. Measured
+ * 2026-12-07 on the recall bake-off (tests/realstore-eval/bakeoff/, offline re-scoring of the
+ * real 0.22.6 candidate pools, confirmed by an end-to-end fp32 run): Ettin-17m at fp32 rather
+ * than its int8 file gained, at first place, +3 decisions and +10 natural-language questions on
+ * the frozen snapshot and +5 natural-language on the live copy, for about +56 ms per natural
+ * recall. It is separate from AWM_RERANKER_DTYPE because MiniLM at fp32 LOST 2 identifier and
+ * 1 topic question in the same run, so keyword queries keep q8.
+ */
+const NATURAL_DTYPE = (process.env.AWM_RERANKER_DTYPE_NATURAL || 'fp32') as typeof DTYPE;
+
 /** The natural-language cross-encoder, or null when every query uses the main one. */
 export function naturalRerankerModel(): string | null {
   return NATURAL_MODEL_ID;
+}
+/** The natural model's weight precision (AWM_RERANKER_DTYPE_NATURAL, default fp32 since 0.22.7). */
+export function naturalRerankerDtype(): string {
+  return NATURAL_DTYPE;
 }
 export function mainRerankerModel(): string {
   return MODEL_ID;
@@ -96,7 +111,7 @@ const loaded = new Map<string, Promise<LoadedReranker>>();
 /** A natural model that failed to load: its queries use the main model, reported once. */
 let naturalFailed = false;
 
-function load(modelId: string): Promise<LoadedReranker> {
+function load(modelId: string, wantDtype: typeof DTYPE = DTYPE): Promise<LoadedReranker> {
   let p = loaded.get(modelId);
   if (p) return p;
   p = (async () => {
@@ -106,7 +121,7 @@ function load(modelId: string): Promise<LoadedReranker> {
     // sentence-transformers head, so the default path makes no extra request.
     const head = modelId === DEFAULT_MODEL ? null : await loadStHead(modelId);
     const Loader = head ? AutoModel : AutoModelForSequenceClassification;
-    let dtype = DTYPE;
+    let dtype = wantDtype;
     let model: PreTrainedModel;
     try {
       model = await Loader.from_pretrained(modelId, { dtype });
@@ -145,7 +160,7 @@ function load(modelId: string): Promise<LoadedReranker> {
 async function resolveModel(natural: boolean): Promise<LoadedReranker> {
   if (natural && NATURAL_MODEL_ID && !naturalFailed) {
     try {
-      return await load(NATURAL_MODEL_ID);
+      return await load(NATURAL_MODEL_ID, NATURAL_DTYPE);
     } catch (err) {
       naturalFailed = true;
       console.error(`Natural-language re-ranker ${NATURAL_MODEL_ID} failed to load (${(err as Error).message.slice(0, 120)}); natural queries use ${MODEL_ID}`);
@@ -301,7 +316,7 @@ export async function inProcessRerank(
 registerInProcessHandlers({ rerank: (args) => inProcessRerank(args) });
 registerInferenceConfig({
   rerankModel: MODEL_ID, rerankDtype: DTYPE, rerankBatch: RERANK_BATCH, rerankQueryTokens: RERANK_QUERY_TOKENS,
-  ...(NATURAL_MODEL_ID ? { rerankModelNatural: NATURAL_MODEL_ID } : {}),
+  ...(NATURAL_MODEL_ID ? { rerankModelNatural: NATURAL_MODEL_ID, rerankDtypeNatural: NATURAL_DTYPE } : {}),
 });
 
 // --- Public API ---

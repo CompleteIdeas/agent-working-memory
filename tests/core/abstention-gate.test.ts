@@ -215,6 +215,15 @@ describe('reranker stamp (0.22)', () => {
     saveModel(model({ rerankers: 'some/other-cross-encoder|' }));
     expect(loadModel('a')).toBeNull();
   });
+
+  it('does not score a model fitted before the natural precision was stamped (0.22.6 int8 Ettin)', () => {
+    const stamp = currentRerankers();
+    const natural = stamp.split('|')[1];
+    if (!natural) return;   // no natural model configured: nothing to stamp
+    expect(natural).toMatch(/@\w+$/);
+    saveModel(model({ rerankers: stamp.replace(/@\w+$/, '') }));
+    expect(loadModel('a')).toBeNull();
+  });
 });
 
 describe('per-shape models (0.22)', () => {
