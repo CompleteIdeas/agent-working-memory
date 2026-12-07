@@ -191,7 +191,7 @@ if (BACKEND === 'sqlite') {
   const backupSettings = backupSettingsFromEnv();
   if (backupSettings.intervalHours > 0) {
     const backupTick = () => {
-      runScheduledBackup((store as unknown as EngramStore).getDb(), { dbPath: resolve(DB_PATH), ...backupSettings })
+      runScheduledBackup({ dbPath: resolve(DB_PATH), ...backupSettings })
         .then(outcome => {
           if (outcome.status === 'created') {
             log(AGENT_ID, 'backup', `created ${outcome.path}${outcome.removed?.length ? ` (pruned ${outcome.removed.length})` : ''}`);

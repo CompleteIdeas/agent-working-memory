@@ -28,7 +28,7 @@ const backups = () => readdirSync(join(dir, 'backups')).sort();
 
 describe('runScheduledBackup', () => {
   it('creates a verified, readable copy of the live store, leaving no partial or lock file', async () => {
-    const out = await runScheduledBackup(db, { dbPath, intervalHours: 24, keep: 5 });
+    const out = await runScheduledBackup({ dbPath, intervalHours: 24, keep: 5 });
     expect(out.status).toBe('created');
     expect(backups()).toEqual([expect.stringMatching(/^memory-auto-\d{8}-\d{4}\.db$/)]);
     const copy = new Database(out.path!, { readonly: true });
@@ -38,18 +38,18 @@ describe('runScheduledBackup', () => {
 
   it('skips when an automatic backup younger than the interval exists (one copy for many sessions)', async () => {
     const t0 = Date.now();
-    expect((await runScheduledBackup(db, { dbPath, now: () => t0 })).status).toBe('created');
-    expect((await runScheduledBackup(db, { dbPath, now: () => t0 + 23 * HOUR })).status).toBe('skipped-recent');
+    expect((await runScheduledBackup({ dbPath, now: () => t0 })).status).toBe('created');
+    expect((await runScheduledBackup({ dbPath, now: () => t0 + 23 * HOUR })).status).toBe('skipped-recent');
     expect(backups()).toHaveLength(1);
   });
 
   it('backs up again once the newest automatic copy is older than the interval', async () => {
     const t0 = Date.now();
-    await runScheduledBackup(db, { dbPath, now: () => t0 });
+    await runScheduledBackup({ dbPath, now: () => t0 });
     const first = backups()[0];
     const old = new Date(t0 - 25 * HOUR);
     utimesSync(join(dir, 'backups', first), old, old);
-    const out = await runScheduledBackup(db, { dbPath, now: () => t0 + 60_000 });
+    const out = await runScheduledBackup({ dbPath, now: () => t0 + 60_000 });
     expect(out.status).toBe('created');
     expect(backups()).toHaveLength(2);
   });
@@ -62,7 +62,7 @@ describe('runScheduledBackup', () => {
       const old = new Date(Date.now() - 72 * HOUR);
       utimesSync(join(dir, 'backups', f), old, old);
     }
-    const out = await runScheduledBackup(db, { dbPath, keep: 2 });
+    const out = await runScheduledBackup({ dbPath, keep: 2 });
     expect(out.status).toBe('created');
     expect(out.removed).toEqual(['memory-auto-20261201-0315.db', 'memory-auto-20261202-0315.db']);
     const left = backups();
@@ -75,19 +75,37 @@ describe('runScheduledBackup', () => {
     mkdirSync(join(dir, 'backups'), { recursive: true });
     const lock = join(dir, 'backups', '.auto-backup.lock');
     writeFileSync(lock, '');
-    expect((await runScheduledBackup(db, { dbPath })).status).toBe('skipped-locked');
+    expect((await runScheduledBackup({ dbPath })).status).toBe('skipped-locked');
     const stale = new Date(Date.now() - 31 * 60_000);
     utimesSync(lock, stale, stale);
-    expect((await runScheduledBackup(db, { dbPath })).status).toBe('created');
+    expect((await runScheduledBackup({ dbPath })).status).toBe('created');
     expect(existsSync(lock)).toBe(false);
   });
 
   it('is off at interval 0 and reports a failure instead of throwing', async () => {
-    expect((await runScheduledBackup(db, { dbPath, intervalHours: 0 })).status).toBe('disabled');
+    expect((await runScheduledBackup({ dbPath, intervalHours: 0 })).status).toBe('disabled');
     writeFileSync(join(dir, 'backups'), 'a file where the folder should be');
-    const out = await runScheduledBackup(db, { dbPath });
+    const out = await runScheduledBackup({ dbPath });
     expect(out.status).toBe('failed');
     expect(out.reason).toBeTruthy();
+  });
+
+  it('finishes while another connection keeps writing (the page-by-page backup API never did)', async () => {
+    const insert = db.prepare('INSERT INTO engrams VALUES (?, ?)');
+    db.transaction(() => { for (let i = 0; i < 20_000; i++) insert.run(`bulk-${i}`, 'x'.repeat(200)); })();
+    let n = 0;
+    const writer = setInterval(() => { insert.run(`live-${n++}`, 'written during the backup'); }, 2);
+    try {
+      const out = await runScheduledBackup({ dbPath });
+      expect(out.status).toBe('created');
+      const copy = new Database(out.path!, { readonly: true });
+      expect((copy.prepare('SELECT count(*) AS c FROM engrams').get() as { c: number }).c).toBeGreaterThanOrEqual(20_001);
+      copy.close();
+    } finally {
+      clearInterval(writer);
+    }
+    expect(n).toBeGreaterThan(0);
+    expect(backups().filter(f => !f.endsWith('.db'))).toEqual([]);
   });
 });
 
