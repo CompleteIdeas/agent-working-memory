@@ -40,6 +40,23 @@
   canonical. The same six notes came back first when asked in plain words. The guidance tells
   the agent to switch to such a note at once, write it under the project it is about (not
   the session's) and return to the task.
+- **Ranking trusts recalls that were used, not every return.** Each time a memory was returned it
+  gained rank and confidence, used or not: on the live store "AgentSynapse architecture overhaul
+  v2" had been returned 1,565 times and used 0 times, and an April sprint-status note took first
+  place from 7 of the 55 development decisions the recent-decisions fixture missed. A new
+  `use_count` counts recalls that were used (explicit feedback, or implicit credit that names
+  the memory) and ranking's base-level activation reads it; a return no longer raises
+  confidence. The access count still rises on every return for the forgetting pass. An
+  existing SQLite store is carried over once: returns from before its usage tracking began are
+  kept, returns since then count only when credited. On a copy of the live store: decisions
+  first 44.2 -> 45.8%, top 3 57.5 -> 58.3%; natural-language questions first 41.2 -> 42.8%,
+  top 3 57.7 -> 58.2%; the frozen benchmark snapshot (no usage tracking) is unchanged.
+  `AWM_RANK_COUNT=returned` restores 0.22.5.
+- **Implicit credit names the memory.** A bare year, a month or day name, or the memory's own
+  project name no longer counts as evidence of use: a third of the live store's credits
+  (13,174 of 39,084) rested on such words, 328 of them on "2026" plus "EquiHub".
+- **Guidance: one decision per memory.** On the recent-decisions fixture, memories bundling
+  several decisions came first 1 time in 6, single decisions 56 times in 84.
 - **Redaction:** a UUID written right after a credential word in prose ("account token
   6c3e…") is masked. Railway tokens are UUIDs with no prefix, and only the `NAME=value` form
   was caught.

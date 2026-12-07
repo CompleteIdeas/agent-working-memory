@@ -10,6 +10,10 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { cosineSimilarity, getModelId } from '../core/embeddings.js';
+import { isAccurateCredit, projectNamesOf, returnRaisesConfidence } from '../core/use-count.js';
+
+/** A JSON string array from a TEXT column, or [] when it is missing or malformed. */
+const safeTags = (json: string | null | undefined): string[] => { try { const v = JSON.parse(json ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
 import type {
   Engram, EngramCreate, EngramStage, Association, AssociationType,
   SearchQuery, SalienceFeatures, ActivationEvent, StagingEvent,
@@ -422,6 +426,24 @@ export class EngramStore {
       this.db.prepare('SELECT stage_changed_at FROM engrams LIMIT 0').get();
     } catch {
       this.db.exec(`ALTER TABLE engrams ADD COLUMN stage_changed_at TEXT`);
+    }
+
+    // Migration: use count (0.22.6, src/core/use-count.ts). Ranking trusts recalls that were used,
+    // not every return. Backfilled once: returns from before this store's usage tracking began are
+    // kept (they cannot be judged), and returns since then count only when credited accurately.
+    try {
+      this.db.prepare('SELECT use_count FROM engrams LIMIT 0').get();
+    } catch {
+      // One IMMEDIATE transaction for the column and its backfill: a server stopped mid-backfill
+      // must not leave the column in place with every count at 0 (ranking would then treat the
+      // whole store as never used, and no later start would backfill again), and a second server
+      // starting at the same moment waits for the write lock and then finds the column there.
+      this.db.transaction(() => {
+        const has = (this.db.prepare(`SELECT COUNT(*) AS n FROM pragma_table_info('engrams') WHERE name = 'use_count'`).get() as { n: number }).n > 0;
+        if (has) return;
+        this.db.exec(`ALTER TABLE engrams ADD COLUMN use_count INTEGER NOT NULL DEFAULT 0`);   // new memories start at 0
+        this.backfillUseCount();
+      }).immediate();
     }
 
     // Migration: add conscious_state table for checkpointing
@@ -942,13 +964,17 @@ export class EngramStore {
    * above 0.85. Diminishing returns: first accesses matter most.
    *
    * Boost: +0.02 per access, scaled by 1/sqrt(accessCount+1), capped at 0.85.
+   *
+   * 0.22.6: being returned is no longer evidence of accuracy, so the confidence nudge is off
+   * (AWM_RANK_COUNT=returned restores it). Confidence rises on use: feedback, implicit credit,
+   * reinforcement. The access count still rises: the forgetting pass reads it as "recalled".
    */
   touchEngram(id: string): void {
+    const conf = returnRaisesConfidence() ? ', confidence = MIN(0.85, confidence + 0.02 / (1.0 + sqrt(access_count)))' : '';
     this.db.prepare(`
       UPDATE engrams
       SET access_count = access_count + 1,
-          last_accessed = ?,
-          confidence = MIN(0.85, confidence + 0.02 / (1.0 + sqrt(access_count)))
+          last_accessed = ?${conf}
       WHERE id = ?
     `).run(new Date().toISOString(), id);
   }
@@ -1638,6 +1664,37 @@ export class EngramStore {
       INSERT INTO retrieval_feedback (id, activation_event_id, engram_id, useful, context, timestamp)
       VALUES (?, ?, ?, ?, ?, ?)
     `).run(randomUUID(), activationEventId, engramId, useful ? 1 : 0, context, new Date().toISOString());
+    if (useful) {
+      const row = this.db.prepare('SELECT tags FROM engrams WHERE id = ?').get(engramId) as { tags: string } | undefined;
+      if (row && isAccurateCredit(context, projectNamesOf(safeTags(row.tags)))) {
+        this.db.prepare('UPDATE engrams SET use_count = COALESCE(use_count, access_count) + 1 WHERE id = ?').run(engramId);
+      }
+    }
+  }
+
+  /**
+   * One-time use_count backfill (see src/core/use-count.ts): returns before the store's first
+   * implicit-feedback row, plus accurate credits. A store with no feedback keeps its access counts.
+   */
+  private backfillUseCount(): void {
+    const start = (this.db.prepare(`SELECT MIN(timestamp) AS t FROM retrieval_feedback WHERE context LIKE 'implicit:%'`).get() as { t: string | null }).t;
+    if (!start) { this.db.exec('UPDATE engrams SET use_count = access_count'); return; }
+    const returnedSince = new Map<string, number>();
+    for (const ev of this.db.prepare('SELECT engram_ids FROM activation_events WHERE timestamp >= ?').iterate(start) as Iterable<{ engram_ids: string }>) {
+      for (const id of safeTags(ev.engram_ids)) returnedSince.set(id, (returnedSince.get(id) ?? 0) + 1);
+    }
+    const projects = new Map<string, Set<string>>();
+    for (const r of this.db.prepare('SELECT id, tags FROM engrams').iterate() as Iterable<{ id: string; tags: string }>) projects.set(r.id, projectNamesOf(safeTags(r.tags)));
+    const used = new Map<string, number>();
+    for (const f of this.db.prepare('SELECT engram_id, context FROM retrieval_feedback WHERE useful = 1').iterate() as Iterable<{ engram_id: string; context: string }>) {
+      if (isAccurateCredit(f.context, projects.get(f.engram_id) ?? new Set())) used.set(f.engram_id, (used.get(f.engram_id) ?? 0) + 1);
+    }
+    const up = this.db.prepare('UPDATE engrams SET use_count = ? WHERE id = ?');
+    this.db.transaction(() => {
+      for (const r of this.db.prepare('SELECT id, access_count FROM engrams').all() as Array<{ id: string; access_count: number }>) {
+        up.run(Math.max(0, r.access_count - (returnedSince.get(r.id) ?? 0)) + (used.get(r.id) ?? 0), r.id);
+      }
+    })();
   }
 
   // --- Eval metrics queries ---
@@ -1732,6 +1789,7 @@ export class EngramStore {
       confidence: row.confidence,
       salience: row.salience,
       accessCount: row.access_count,
+      useCount: row.use_count ?? row.access_count,
       lastAccessed: new Date(row.last_accessed),
       createdAt: new Date(row.created_at),
       salienceFeatures: JSON.parse(row.salience_features || '{}'),

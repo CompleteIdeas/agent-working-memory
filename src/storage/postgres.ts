@@ -30,6 +30,7 @@
 import pg from 'pg';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
+import { isAccurateCredit, projectNamesOf, returnRaisesConfidence } from '../core/use-count.js';
 import { getModelId } from '../core/embeddings.js';
 import type {
   Engram, EngramCreate, EngramStage, Association, AssociationType,
@@ -109,6 +110,7 @@ function rowToEngram(row: any): Engram {
     confidence: row.confidence as number,
     salience: row.salience as number,
     accessCount: row.access_count as number,
+    useCount: (row.use_count as number | null) ?? (row.access_count as number),
     lastAccessed: new Date(row.last_accessed as string),
     createdAt: new Date(row.created_at as string),
     salienceFeatures: row.salience_features ? JSON.parse(row.salience_features as string) : {},
@@ -583,8 +585,7 @@ export class PostgresEngramStore {
     await this.q(
       `UPDATE engrams
        SET access_count = access_count + 1,
-           last_accessed = $1,
-           confidence = LEAST(0.85, confidence + 0.02 / (1.0 + sqrt(access_count::float)))
+           last_accessed = $1${returnRaisesConfidence() ? ', confidence = LEAST(0.85, confidence + 0.02 / (1.0 + sqrt(access_count::float)))' : ''}
        WHERE id = $2`,
       [new Date().toISOString(), id],
     );
@@ -1202,6 +1203,14 @@ export class PostgresEngramStore {
        VALUES ($1, $2, $3, $4, $5, $6)`,
       [randomUUID(), activationEventId, engramId, useful, context, new Date().toISOString()],
     );
+    if (useful) {
+      const r = await this.q(`SELECT tags FROM engrams WHERE id = $1`, [engramId]);
+      const row = r.rows[0] as { tags?: unknown } | undefined;
+      const tags: string[] = Array.isArray(row?.tags) ? row!.tags as string[] : (() => { try { return JSON.parse(String(row?.tags ?? '[]')); } catch { return []; } })();
+      if (row && isAccurateCredit(context, projectNamesOf(tags))) {
+        await this.q(`UPDATE engrams SET use_count = COALESCE(use_count, access_count) + 1 WHERE id = $1`, [engramId]);
+      }
+    }
   }
 
   async getRetrievalPrecision(agentId: string, windowHours: number = 24): Promise<number> {

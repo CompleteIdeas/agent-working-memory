@@ -57,7 +57,7 @@ if (SNAP !== 'store.db') {
   }
 }
 const eng = new ActivationEngine(store as any);
-const now = Date.parse('2026-08-24T09:27:21.841Z');
+const now = Date.parse(process.env.EVAL_NOW ?? '2026-08-24T09:27:21.841Z');   // EVAL_NOW: score a newer store copy at its own date
 let first = 0, top3 = 0, olderFirst = 0, otherFirst = 0;
 const meta = db.prepare('SELECT created_at, tags FROM engrams WHERE id = ?');
 let otherNewer = 0, otherOlder = 0, otherDecision = 0;

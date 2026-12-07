@@ -99,3 +99,16 @@ describe('ActivationEngine.noteImplicitUse', () => {
     expect(await engine.noteImplicitUse('port 4100 RosterKeep', 'write')).toBe(0);
   });
 });
+
+describe('evidence must name the memory, not its year or project (2026-11-18)', () => {
+  const sprint = { id: 'f2cbed0a-0000', concept: 'EquiHub sprint status April 3 2026', content: 'Sprint 06 status.', tags: ['proj=EquiHub'] };
+  it('a reply naming only the year and the project credits nothing', () => {
+    const recalls = [{ eventId: 'e1', at: Date.now(), agentId: 'a', engrams: [sprint] }];
+    expect(matchUses(recalls, 'For EquiHub in 2026 the plan is unchanged, as of April.')).toHaveLength(0);
+  });
+  it('a real identifier still counts', () => {
+    const t = { id: 'abc12345-0000', concept: 'Ticket 19881 refund decision', content: 'Ticket 19881: refund via Stripe.', tags: ['proj=USEA', 'ticket=19881'] };
+    const recalls = [{ eventId: 'e2', at: Date.now(), agentId: 'a', engrams: [t] }];
+    expect(matchUses(recalls, 'Processed the refund for ticket 19881 as decided.')).toHaveLength(1);
+  });
+});

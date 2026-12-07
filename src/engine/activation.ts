@@ -60,6 +60,7 @@
 import { classify, gateEnabled, loadModel, type GateFeatures, type SignalReport } from './abstention-gate.js';
 import { randomUUID } from 'node:crypto';
 import { baseLevelActivation, softplus } from '../core/decay.js';
+import { rankingCount } from '../core/use-count.js';
 import { strengthenAssociation, CoActivationBuffer, ValidationGatedBuffer } from '../core/hebbian.js';
 import { embed, cosineSimilarity } from '../core/embeddings.js';
 import { rerank, naturalRerankerActive } from '../core/reranker.js';
@@ -701,9 +702,10 @@ export class ActivationEngine {
       // High-confidence memories decay slower. Heavily-accessed memories also resist decay.
       // Base exponent adapts to query mode: targeted (0.6) decays harder, exploratory (0.3) preserves older memories.
       const confMod = 0.2 * Math.max(0, (engram.confidence - 0.5) / 0.5);
-      const replayMod = Math.min(0.1, 0.05 * Math.log1p(engram.accessCount));
+      const rankCount = rankingCount(engram);   // 0.22.6: recalls that were used, not every return
+      const replayMod = Math.min(0.1, 0.05 * Math.log1p(rankCount));
       const decayExponent = Math.max(0.2, adaptive.decayExponentBase - confMod - replayMod);
-      const decayScore = baseLevelActivation(engram.accessCount, ageDays, decayExponent);
+      const decayScore = baseLevelActivation(rankCount, ageDays, decayExponent);
 
       // Hebbian boost from associations — capped to prevent popular memories
       // from dominating regardless of query relevance
@@ -838,7 +840,7 @@ export class ActivationEngine {
             const tm = km > 0 && vm > 0
               ? 0.5 * Math.max(km, vm) + 0.3 * Math.min(km, vm) + 0.2 * (km * vm)
               : Math.max(km, vm);
-            const ds = baseLevelActivation(engram.accessCount, ageDays);
+            const ds = baseLevelActivation(rankingCount(engram), ageDays);
             const rh = associations.length > 0 ? Math.min(associations.reduce((s, a) => s + a.weight, 0) / associations.length, 0.5) : 0;
             const tn = Math.min(softplus(ds + rh), 3.0) / 3.0;
             const rg = tm > 0.1 ? tm : 0.0;

@@ -83,6 +83,12 @@ export const PGLITE_SCHEMA_DDL = `
   -- created_at. See Engram.stageChangedAt for why it exists.
   ALTER TABLE engrams ADD COLUMN IF NOT EXISTS stage_changed_at TEXT;
 
+  -- Use count (0.22.6, src/core/use-count.ts): recalls that were used; ranking reads it and useful
+  -- feedback adds to it. Existing rows start from their access count (no usage history to judge here).
+  ALTER TABLE engrams ADD COLUMN IF NOT EXISTS use_count INTEGER;
+  UPDATE engrams SET use_count = access_count WHERE use_count IS NULL;   -- once: existing rows keep their history
+  ALTER TABLE engrams ALTER COLUMN use_count SET DEFAULT 0;              -- new memories start at 0
+
   CREATE INDEX IF NOT EXISTS idx_engrams_agent           ON engrams(agent_id);
   CREATE INDEX IF NOT EXISTS idx_engrams_stage           ON engrams(agent_id, stage);
   CREATE INDEX IF NOT EXISTS idx_engrams_concept         ON engrams(concept);

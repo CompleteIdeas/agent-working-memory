@@ -14,10 +14,10 @@ import { ActivationEngine } from '../../src/engine/activation.js';
 
 const dir = import.meta.dirname;
 const fx = JSON.parse(readFileSync(join(dir, 'fixture-nl.json'), 'utf8'));
-const now = Date.parse('2026-08-24T09:27:21.841Z');
+const now = Date.parse(process.env.EVAL_NOW ?? '2026-08-24T09:27:21.841Z');   // EVAL_NOW: score a newer store copy at its own date
 for (const retract of [false, true]) {
   const work = join(tmpdir(), `awm-nlns-${process.pid}-${retract ? 1 : 0}.db`);
-  copyFileSync(join(dir, 'snapshot', 'store.db'), work);
+  copyFileSync(process.env.NL_STORE ?? join(dir, 'snapshot', 'store.db'), work);   // NL_STORE: another store copy
   if (retract) { const db = new Database(work); console.log('retracted', db.prepare(`UPDATE engrams SET retracted = 1 WHERE tags LIKE '%synth-type=pattern%'`).run().changes); db.close(); }
   const store = new EngramStore(work); const eng = new ActivationEngine(store as any);
   let s1 = 0, s3 = 0, n = 0;

@@ -18,6 +18,8 @@ export interface Engram {
   confidence: number;    // 0-1 Bayesian posterior — updated on retrieval feedback
   salience: number;      // Write-time importance score
   accessCount: number;   // For ACT-R decay calculation
+  /** Recalls that were used (feedback or accurate implicit credit); ranking reads this (0.22.6, src/core/use-count.ts). */
+  useCount?: number;
   lastAccessed: Date;
   createdAt: Date;
 

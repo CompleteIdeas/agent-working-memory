@@ -483,6 +483,9 @@ preference, an assumption proves wrong, or significant work completes.
   (kept, not scored as trivia) and the \`project\` it is about, not this session's; recall on it
   if it is a question or touches something you know; then return to the task.
 - **Lead with the rule or fact**, then the why. The first sentence is what search sees most.
+- **One decision per memory**, titled with what was decided, its date and \`intent: "decision"\`.
+  A list of the owner's answers becomes one memory per answer: a bundle ("decisions 08-02:
+  FIX-20 approved, #38 ..., #167 ...") is not found by a question about any one of them.
 - **Name 2+ identifiers and the category words**: \`docs/DEPLOY.md\`, \`railway up --service rowos-app\`,
   *and* "production deploy", "Railway". A word that is only in a tag is invisible to the embedding.
 - **Point, don't copy:** for a procedure that lives in a doc, write the decision, the gotcha and

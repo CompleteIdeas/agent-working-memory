@@ -35,6 +35,8 @@
  * evidence would weaken good memories whenever the agent was interrupted.
  */
 
+import { projectNamesOf } from './use-count.js';
+
 export interface RecalledEngramRef {
   id: string;
   concept: string;
@@ -63,14 +65,25 @@ const STOP = new Set([
   'memory', 'memories', 'recall', 'write', 'session', 'project', 'default', 'version', 'release',
   'update', 'updated', 'change', 'changed', 'config', 'setting', 'settings', 'service', 'server',
   'request', 'response', 'error', 'errors', 'result', 'results', 'number', 'string', 'value', 'values',
+  // Calendar words name a time, not a memory (2026-11-18: "April" + "2026" credited a sprint-status note).
+  'january', 'february', 'march', 'april', 'june', 'july', 'august', 'september', 'october', 'november',
+  'december', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
 ]);
+
+/**
+ * A bare year (1900-2099) is not an identifier: nearly every memory and reply carries one. Measured
+ * on the live store 2026-11-18: of 349 credits to "EquiHub sprint status April 3 2026", 328 rested
+ * on the year plus the project name, and that memory was returned 1,698 times. A credit is what
+ * ranking may come to trust as "this recall was right", so it has to name THIS memory.
+ */
+const YEAR = /^(?:19|20)\d\d$/;
 
 /** The tokens that identify THIS memory rather than its subject area. */
 export function distinctiveTokens(e: RecalledEngramRef): Set<string> {
   const out = new Set<string>();
   const text = `${e.concept} ${e.content}`;
   // Identifiers: 4+ digit numbers (tickets, ports, years are weak but rare in prose), money, ISO dates.
-  for (const m of text.match(/\b\d{4,}\b/g) ?? []) out.add(m);
+  for (const m of text.match(/\b\d{4,}\b/g) ?? []) if (!YEAR.test(m)) out.add(m);
   for (const m of text.match(/\$\d[\d,]*(?:\.\d+)?/g) ?? []) out.add(m.replace(/,/g, ''));
   for (const m of text.match(/\b\d{4}-\d{2}-\d{2}\b/g) ?? []) out.add(m);
   // File paths and code identifiers: src/core/x.ts, foo.test.ts, snake_case_names, CamelCase.fn
@@ -133,7 +146,10 @@ export function matchUses(
         evidence = ['id'];
       } else {
         const hits = present(distinctiveTokens(e), text);
-        if (hits.length >= MIN_TOKENS) evidence = hits;
+        // The project name may be one of the hits but not the only one that names this memory:
+        // "2026, equihub" credited a sprint-status note 328 times (see YEAR).
+        const proj = projectNamesOf(e.tags);
+        if (hits.length >= MIN_TOKENS && hits.some(h => !proj.has(h))) evidence = hits;
       }
       if (evidence.length > 0) {
         credited.add(key);
