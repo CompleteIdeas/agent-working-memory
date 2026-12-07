@@ -233,7 +233,7 @@ npm run dev                 # Same thing via npm script
 
 ```bash
 # Unit tests (no server required)
-npx vitest run              # 1278 tests
+npx vitest run              # 1281 tests
 
 # MCP protocol test (no server required)
 npm run test:mcp            # 7 checks

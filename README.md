@@ -364,7 +364,7 @@ local ONNX via `@huggingface/transformers` — bge-small-en-v1.5 embeddings, ms-
 (keyword queries), Ettin-17m cross-encoder (natural-language questions); flan-t5-small expansion opt-in. Node 22+.
 
 ```bash
-npx vitest run          # 1278 tests
+npx vitest run          # 1281 tests
 npm run bench           # benchmark suites
 npm run build:plugin    # regenerate the Claude Code plugin from src/
 npm run test:docker     # clean-room install of the packed tarball
