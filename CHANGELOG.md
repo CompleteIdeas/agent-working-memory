@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.22.6) — shorter guidance, a recent-memories list, and a safe retract
+## 0.22.6 (2026-12-07) — shorter guidance, a recent-memories list, daily backups from the MCP server, and a safe retract
 
 - **Shorter agent guidance.** The block `awm setup` writes into CLAUDE.md / AGENTS.md / Cursor
   rules, and the plugin skill, goes from 33 KB to 5.3 KB. It keeps everyday use (restore,
@@ -23,6 +23,27 @@
   holding many projects -> none). When no project is known it shows the three most recently
   active projects, at most 4 rules and 3 status lines each, so one busy project cannot crowd
   out another's rules.
+- **Older rules still in force, and open items.** For a project-scoped list, `memory_restore`
+  adds the rules older than the 14-day window that a burst of new decisions would push out
+  (titles that state a rule first, then the owner's own words, then the newest; at most 8), and
+  the open to-dos and questions of the last 45 days not shown elsewhere (at most 6). Measured on
+  the 2026-12-06 instruction A/B: with the short guidance, briefings missed area rules such as
+  staging data and secret rotation (RosterKeep 7.46 vs 8.25 of 11); these are the memories the
+  two lists bring back.
+- **The MCP server backs up the store.** Until now only `awm serve` took backups, so a store used
+  only through `awm mcp` (the usual Claude Code setup) had none: the live 26,000-memory store had
+  gone without one. `awm mcp` now takes a verified daily copy (`VACUUM INTO` on a worker thread,
+  `quick_check` on the copy) into `backups/`, keeps the newest 5 and leaves every other file
+  there alone; several sessions on one store share it through a lock. On the live store: 7.1 s
+  per copy, the server's own thread stalled at most 68 ms. The old SQLite page-by-page backup
+  restarts on every concurrent write and never finished on a busy store. `awm serve`'s prune now
+  removes only its own `memory-YYYY-MM-DDT…` files, and restore picks the newest backup by time.
+  `AWM_BACKUP_INTERVAL_HOURS` (24, `0` = off) and `AWM_BACKUP_KEEP` (5).
+- **The prime hook skips repeats** (hooks 0.22.6; re-run `awm setup` to install). A loop sends the
+  same prompt every tick, and priming it again re-injected memories still in context: on
+  2026-12-06, 52% of prime tokens went to prompts repeated 20+ times. A prompt the session
+  already primed in the last two hours is skipped, and background-task notifications are not
+  primed at all.
 - **Retract fixes** (a real incident: retracting a note that had superseded a memory with 160
   edges left that memory superseded and lowered confidence on 87 memories):
   - retracting a memory now makes the memory it superseded current again, unless something
@@ -40,18 +61,17 @@
   canonical. The same six notes came back first when asked in plain words. The guidance tells
   the agent to switch to such a note at once, write it under the project it is about (not
   the session's) and return to the task.
-- **Ranking trusts recalls that were used, not every return.** Each time a memory was returned it
-  gained rank and confidence, used or not: on the live store "AgentSynapse architecture overhaul
-  v2" had been returned 1,565 times and used 0 times, and an April sprint-status note took first
-  place from 7 of the 55 development decisions the recent-decisions fixture missed. A new
-  `use_count` counts recalls that were used (explicit feedback, or implicit credit that names
-  the memory) and ranking's base-level activation reads it; a return no longer raises
-  confidence. The access count still rises on every return for the forgetting pass. An
-  existing SQLite store is carried over once: returns from before its usage tracking began are
-  kept, returns since then count only when credited. On a copy of the live store: decisions
-  first 44.2 -> 45.8%, top 3 57.5 -> 58.3%; natural-language questions first 41.2 -> 42.8%,
-  top 3 57.7 -> 58.2%; the frozen benchmark snapshot (no usage tracking) is unchanged.
-  `AWM_RANK_COUNT=returned` restores 0.22.5.
+- **AWM now records which recalls were used (ranking unchanged by default).** Each return of a
+  memory raises its rank and confidence, used or not: on the live store "AgentSynapse
+  architecture overhaul v2" had been returned 1,565 times and used 0 times. A new `use_count`
+  counts recalls that were used (explicit feedback, or implicit credit that names the memory).
+  An existing SQLite store gets the column once, in one transaction at first start (485 ms on a
+  26,074-memory store): returns from before its usage tracking began are kept, later returns
+  count only when credited. **Ranking still reads every return by default.** On a copy of the
+  2026-12-07 live store, ranking by use made no measurable difference (recent decisions 45.0%
+  first either way, top 3 59.2% -> 60.0%; natural-language 42.8% -> 42.3% first; the frozen
+  snapshot unchanged), so it waits for weeks of clean usage data. `AWM_RANK_COUNT=used` turns it
+  on: ranking reads `use_count`, and a return no longer raises confidence.
 - **Implicit credit names the memory.** A bare year, a month or day name, or the memory's own
   project name no longer counts as evidence of use: a third of the live store's credits
   (13,174 of 39,084) rested on such words, 328 of them on "2026" plus "EquiHub".

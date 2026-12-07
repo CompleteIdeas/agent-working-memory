@@ -34,7 +34,7 @@
 
 /** Bumped when any shipped script changes; written into awm-hooks.json and the
  *  script headers so `awm doctor` can tell a stale install from a current one. */
-export const AWM_HOOKS_VERSION = '0.20.0';
+export const AWM_HOOKS_VERSION = '0.22.6';
 
 /** File whose presence turns the prime hook off without uninstalling it. */
 export const PRIME_DISABLE_FILE = 'awm-prime.disabled';

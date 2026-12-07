@@ -27,6 +27,10 @@
  * the live store: decisions first 44.2 -> 45.8%, top 3 57.5 -> 58.3%; natural-language questions
  * first 41.2 -> 42.8%, top 3 57.7 -> 58.2%. Counting credited uses alone (dropping the history)
  * cost 7 points on decisions, because most were proven useful before tracking began.
+ *
+ * Re-measured 2026-12-07 on that day's live store with the same harness: no measurable gain
+ * (decisions 45.0% first both ways, top 3 59.2 -> 60.0%; natural-language 42.8 -> 42.3% first). So
+ * 0.22.6 records uses but ranks as 0.22.5 unless AWM_RANK_COUNT=used.
  */
 
 const YEAR = /^(?:19|20)\d\d$/;
@@ -57,13 +61,23 @@ export function isAccurateCredit(context: string | null | undefined, projects: R
   return real.length >= 2 && real.some(t => !projects.has(t));
 }
 
-/** Ranking reads the use count unless AWM_RANK_COUNT=returned restores the 0.22.5 behaviour. */
+/**
+ * Whether ranking reads the use count. OFF by default in 0.22.6 (Robert, 2026-12-07): on a copy of the
+ * live store that day the change did not reproduce its Nov 18 gain (decisions 45.0% first both ways,
+ * natural-language 42.8% -> 42.3%), so the release records uses and leaves ranking as in 0.22.5 until
+ * weeks of clean usage data show a measured gain. AWM_RANK_COUNT=used opts in.
+ */
+export function useCountRanks(): boolean {
+  return process.env.AWM_RANK_COUNT === 'used';
+}
+
+/** The count ranking's base-level activation reads: returns (default) or accurate uses (AWM_RANK_COUNT=used). */
 export function rankingCount(e: { accessCount: number; useCount?: number | null }): number {
-  if (process.env.AWM_RANK_COUNT === 'returned') return e.accessCount;
+  if (!useCountRanks()) return e.accessCount;
   return e.useCount ?? e.accessCount;
 }
 
-/** Whether a mere return still nudges confidence up (0.22.5 behaviour, AWM_RANK_COUNT=returned). */
+/** Whether a mere return still nudges confidence up: yes by default (0.22.5), no with AWM_RANK_COUNT=used. */
 export function returnRaisesConfidence(): boolean {
-  return process.env.AWM_RANK_COUNT === 'returned';
+  return !useCountRanks();
 }

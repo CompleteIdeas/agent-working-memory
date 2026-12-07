@@ -98,6 +98,9 @@ function runHook(file: string, payload: any, extraEnv: Record<string, string | u
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith('AWM_')) env[k] = v;
   env.HOME = home; env.USERPROFILE = home;
+  // The prime hook keeps per-session "already primed" files under os.tmpdir(): keep them in this
+  // test's home, or a second run within two hours finds the first run's entry and skips.
+  env.TMP = home; env.TEMP = home; env.TMPDIR = home;
   for (const [k, v] of Object.entries(extraEnv)) { if (v === undefined) delete env[k]; else env[k] = v; }
   return new Promise(resolve => {
     const child = spawn(process.execPath, [join(hooksDir, file)], { env, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -308,6 +311,31 @@ describe('awm-prime.cjs', () => {
     const r = await runHook('awm-prime.cjs', { cwd: join(home, 'work', 'app'), prompt: PROMPT }, { AWM_AGENT_ID: 'nobody' });
     expect(r.status).toBe(0);
     expect(r.stdout).toBe('');
+  });
+
+  it('primes a repeated prompt once per session; another session is primed again', async () => {
+    clearSeen();
+    const ask = (session: string, prompt = PROMPT) =>
+      runHook('awm-prime.cjs', { hook_event_name: 'UserPromptSubmit', session_id: session, cwd: join(home, 'work', 'app'), prompt });
+    const first = await ask('loop-1');
+    expect(first.stdout).toContain('additionalContext');
+    const again = await ask('loop-1', `  ${PROMPT.replace(/ /g, '  ')}\n`);   // same prompt, other whitespace
+    expect(again.status).toBe(0);
+    expect(again.stdout).toBe('');
+    const other = await ask('loop-2');
+    expect(other.stdout).toContain('additionalContext');
+    const different = await ask('loop-1', 'And what did we decide about the beta rollout schedule?');
+    expect(different.stdout).toContain('additionalContext');
+    expect(workNew.seen.filter(s => s.url === '/hooks/prime').length).toBe(3);   // the repeat never reached the sidecar
+  });
+
+  it('does not prime a background-task notification', async () => {
+    clearSeen();
+    const r = await runHook('awm-prime.cjs', { session_id: 'n', cwd: join(home, 'work', 'app'),
+      prompt: '<task-notification><task-id>b1</task-id><status>completed</status><summary>Background command finished</summary></task-notification>' });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('');
+    for (const f of [personal, workOld, workNew]) expect(f.seen.length).toBe(0);
   });
 });
 

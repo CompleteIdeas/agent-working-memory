@@ -702,7 +702,7 @@ export class ActivationEngine {
       // High-confidence memories decay slower. Heavily-accessed memories also resist decay.
       // Base exponent adapts to query mode: targeted (0.6) decays harder, exploratory (0.3) preserves older memories.
       const confMod = 0.2 * Math.max(0, (engram.confidence - 0.5) / 0.5);
-      const rankCount = rankingCount(engram);   // 0.22.6: recalls that were used, not every return
+      const rankCount = rankingCount(engram);   // returns by default; recalls that were used with AWM_RANK_COUNT=used (0.22.6)
       const replayMod = Math.min(0.1, 0.05 * Math.log1p(rankCount));
       const decayExponent = Math.max(0.2, adaptive.decayExponentBase - confMod - replayMod);
       const decayScore = baseLevelActivation(rankCount, ageDays, decayExponent);

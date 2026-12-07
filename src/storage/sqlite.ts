@@ -965,9 +965,9 @@ export class EngramStore {
    *
    * Boost: +0.02 per access, scaled by 1/sqrt(accessCount+1), capped at 0.85.
    *
-   * 0.22.6: being returned is no longer evidence of accuracy, so the confidence nudge is off
-   * (AWM_RANK_COUNT=returned restores it). Confidence rises on use: feedback, implicit credit,
-   * reinforcement. The access count still rises: the forgetting pass reads it as "recalled".
+   * 0.22.6: with AWM_RANK_COUNT=used, being returned is no longer evidence of accuracy and the
+   * nudge is off: confidence then rises on use (feedback, implicit credit, reinforcement). Off by
+   * default, so the nudge stays. The access count always rises: the forgetting pass reads it.
    */
   touchEngram(id: string): void {
     const conf = returnRaisesConfidence() ? ', confidence = MIN(0.85, confidence + 0.02 / (1.0 + sqrt(access_count)))' : '';

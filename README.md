@@ -220,10 +220,11 @@ compatible, and the store is the same SQLite file before and after.
 
 ---
 
-## What's new — v0.22.5
+## What's new — v0.22.6
 
 | | |
 |---|---|
+| **0.22.6** | **Shorter guidance, and `memory_restore` brings back what matters.** The guidance `awm setup` installs goes from 33 KB to 5.3 KB (full text in `docs/agent-guide-reference.md`), at 17-19% lower cost per session; lookups and instruction-following held, while briefings lost about 0.8 of 11 points on area rules, which the new older-rules list targets. `memory_restore` now lists the newest decisions, rules and status as one-line pointers, plus older rules still in force, open to-dos and questions, and the last session's notes; it infers the project from the working folder. On a real project recovery the briefing score rose 7.3 → **10.3 of 11**. **The MCP server now backs up the store** daily (a verified `VACUUM INTO` copy, newest 5 kept): before this, a store used only through `awm mcp` had no backups. The prime hook skips a prompt it already primed this session (half of prime tokens went to loop repeats). Retract fixes; what the person tells you is kept (`origin_class: "user-stated"`). AWM now records which recalls were used; ranking by use stays off until it measures better (`AWM_RANK_COUNT=used`). **Re-run `awm setup --global`** for the new guidance and hooks. [CHANGELOG](CHANGELOG.md) |
 | **0.22.5** | **Documentation reviewed end to end against the code.** The guidance `awm setup` installs no longer tells agents to pass a `mode` that `memory_recall` does not have, or to fall back to an HTTP port a standard install does not run; topic is described as a ranking signal, not a filter. The quick start gains an `awm doctor` check, a first write-and-recall test and the right log path (`~/.awm/awm.log`). The plugin's hooks now match `awm setup` (implicit feedback on Stop, the shell reminder on PowerShell too), and every surface says 22 tools. `reference.md` covers all 32 HTTP routes and 66 more settings; container instructions set `AWM_BIND`. No ranking change. **Plugin users: `/plugin marketplace update agent-working-memory`.** [CHANGELOG](CHANGELOG.md) |
 | **0.22.4** | **First place goes to the right memory more often, and three published numbers are corrected.** The final order blends the cross-encoder with first-stage rank, and that small slice of rank could outvote a cross-encoder that was clearly sure (its scores crowd near 1, so 0.99 against 0.95 looked like a tie). Now, when the cross-encoder is sure, its #1 goes first, and keyword queries lean less on the vector channel for first place; places 2+ are unchanged. First place, same questions: identifier 93.8% → **95.4%** (95.0% on the 300-probe benchmark page), topic 96.0% → **96.2%**, natural-language 47.9% → **48.5%** (53.1% with questions), public synthetic benchmark 38.8% → **52.8%**, long memories 72.9% → **77.1%**; no suite's top 1, 3 or 5 dropped. The opt-in gate's decisions are unchanged. `AWM_BLEND_SURE=off` restores 0.22.3. **Corrections:** the gate withholds **50 of 73** never-stored facts (58 was published, and never reproduced); on natural-language questions with questions it withholds **3 of 103** correct answers (10 of 97 was published) but answers 88 of 97 whose fact was deleted. [CHANGELOG](CHANGELOG.md) |
 | **0.22.3** | **Everything about a name.** New `memory_about` returns every memory about one person, organisation or thing, oldest first (recall returns only the few best matches, so the ninth memory about someone never showed); a name that could mean two people comes back as both, never merged. New `memory_alias` records other names ("Jenna", "Jenna Park" → `contact:events@harborhotel.example`), now kept per agent. Opt-in `AWM_ENTITY_ALIAS_MATCH` + `AWM_ENTITY_ALIAS_PASSAGE` let ordinary questions reach those memories from lowercase names: on a new synthetic eval, questions that name only the person went 68.8% → **100%** in the top 5; the real-store benchmark is unchanged; off by default until a real workload confirms it. **`awm-learn` now surveys a folder before reading it** (each file's role, authority, dates and decision lines). Fixes: a memory could supersede itself and vanish; a merged write lost its entity tags. 22 tools. [CHANGELOG](CHANGELOG.md) |
@@ -362,7 +363,7 @@ local ONNX via `@huggingface/transformers` — bge-small-en-v1.5 embeddings, ms-
 (keyword queries), Ettin-17m cross-encoder (natural-language questions); flan-t5-small expansion opt-in. Node 22+.
 
 ```bash
-npx vitest run          # 1232 tests
+npx vitest run          # 1278 tests
 npm run bench           # benchmark suites
 npm run build:plugin    # regenerate the Claude Code plugin from src/
 npm run test:docker     # clean-room install of the packed tarball
@@ -373,7 +374,7 @@ npm run test:linux      # build + full suite on Linux
 
 ## Status
 
-Active development, v0.22.5. Core retrieval, consolidation, MCP integration, hooks, task
+Active development, v0.22.6. Core retrieval, consolidation, MCP integration, hooks, task
 management, and the HTTP API are stable and in daily production use. PGlite backend stable;
 networked Postgres experimental.
 

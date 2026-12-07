@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// awm-used.cjs — installed by `awm setup` (hooks v0.20.0). Stop: tell this session's AWM which recalled memories the reply used.
+// awm-used.cjs — installed by `awm setup` (hooks v0.22.6). Stop: tell this session's AWM which recalled memories the reply used.
 // Re-running `awm setup` rewrites this file; put local changes elsewhere.
 // Fails open: on any problem it prints nothing and exits 0.
 

@@ -34,7 +34,17 @@ describe('use_count in the SQLite store', () => {
   beforeEach(() => { tmp = mkdtempSync(join(tmpdir(), 'awm-use-')); store = new EngramStore(join(tmp, 't.db')); });
   afterEach(() => { store.close(); delete process.env.AWM_RANK_COUNT; try { rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ } });
 
-  it('a return raises the access count but not the use count or confidence', () => {
+  it('by default (0.22.6) a return still raises confidence and ranking reads the access count', () => {
+    const e = store.createEngram({ agentId: 'a', concept: 'Ticket 19881 refund', content: 'Refund by Stripe.', confidence: 0.5, tags: ['proj=USEA'] });
+    for (let i = 0; i < 5; i++) store.touchEngram(e.id);
+    const after = store.getEngram(e.id)!;
+    expect(after.accessCount).toBe(5);
+    expect(after.useCount).toBe(0);            // the use count is recorded either way
+    expect(after.confidence).toBeGreaterThan(0.5);
+    expect(rankingCount(after)).toBe(5);
+  });
+  it('with AWM_RANK_COUNT=used a return raises neither the use count nor confidence, and ranking reads uses', () => {
+    process.env.AWM_RANK_COUNT = 'used';
     const e = store.createEngram({ agentId: 'a', concept: 'Ticket 19881 refund', content: 'Refund by Stripe.', confidence: 0.5, tags: ['proj=USEA'] });
     for (let i = 0; i < 5; i++) store.touchEngram(e.id);
     const after = store.getEngram(e.id)!;
@@ -42,8 +52,6 @@ describe('use_count in the SQLite store', () => {
     expect(after.useCount).toBe(0);
     expect(after.confidence).toBeCloseTo(0.5);
     expect(rankingCount(after)).toBe(0);
-    process.env.AWM_RANK_COUNT = 'returned';
-    expect(rankingCount(after)).toBe(5);
   });
   it('only accurate credit adds a use', () => {
     const e = store.createEngram({ agentId: 'a', concept: 'EquiHub sprint status April 3 2026', content: 'Sprint 06.', tags: ['proj=EquiHub'] });
